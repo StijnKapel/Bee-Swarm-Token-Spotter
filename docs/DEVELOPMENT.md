@@ -10,6 +10,8 @@
 | `hive.py`, `combos.json` | The hive combo optimizer: which combos fit, which swaps, what they cost |
 | `hive_page.py` | The Hive page of the window |
 | `bee_looks.json` | Small pictures of bees in a hive, to recognise them on a screenshot |
+| `honey.py`, `honey_looks.json` | The honey counter: reads the honey bar and works out honey per hour |
+| `honey_page.py` | The Honey page of the window |
 | `kinds.py`, `drops.json` | Names, colours and the order of the kinds in the drop model |
 | `system_check.py` | System check at startup |
 | `benchmark.py`, `benchmark.bat` | Measures the speed of each part and writes `benchmark.txt` |
@@ -39,6 +41,13 @@ At startup `best_device()` picks the fastest device. This is needed because Wind
 - If that fails, the player clicks the four corners and `count_between` tries every number of rows.
 - `read` names the bees: `Eyes` compares each cell with `bee_looks.json` and with bees the player corrected earlier.
 - The player's hive is saved in `hive.json`, which is not part of the repository.
+
+## Honey counter
+
+- `locate` searches the top quarter of the screen for the word "Honey", at several sizes. After that only the bar itself is captured, once per second.
+- `number` cuts out the yellow digits and compares them with drawn digits (`honey_looks.json`). The commas have to be in the right places, otherwise the reading is thrown away.
+- `Meter` counts a reading only when the next one agrees with it. A lower number is counted as honey spent. Gaps longer than 5 minutes stop the clock.
+- Tested on 89 screenshots and 1,250 frames from recordings at 2560x1440: all were read and the number never went back within a recording. Other sizes, from 70% to 300%, were tested by scaling those screenshots. Numbers above about 100 billion were only tested on drawn bars; there a reading is sometimes skipped.
 
 ## How well it works
 

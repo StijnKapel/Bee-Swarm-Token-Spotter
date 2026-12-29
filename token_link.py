@@ -5,9 +5,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cv2, mss, numpy as np
 
+import honey
 import kinds
 import system_check
 from hive_page import HivePage
+from honey_page import HoneyPage
 from window import Panel, draw_boxes
 from tracking import MAX_TOKENS, Field, Glide, Tracker, between
 
@@ -261,6 +263,23 @@ class Camera:
         return grab(self.sct)
 
 
+class Corner:
+    """Small pieces of the main display, for the honey counter. Has to be used in one thread."""
+
+    def __enter__(self):
+        self.sct = mss.mss()
+        self.at = self.sct.monitors[1]
+        self.width, self.height = self.at["width"], self.at["height"]
+        return self
+
+    def __exit__(self, *_):
+        self.sct.close()
+
+    def grab(self, left, top, right, bottom):
+        return grab(self.sct, {"left": self.at["left"] + left, "top": self.at["top"] + top,
+                               "width": right - left, "height": bottom - top})
+
+
 def same(a, b):
     """Are two hits about the same token?"""
     return np.hypot(a[1] - b[1], a[2] - b[2]) < 0.6 * max(a[3], a[4], b[3], b[4])
@@ -312,7 +331,8 @@ class App:
         self.set_score(score)
         self.panel = Panel(root, score, self.wanted, on_start=self.toggle,
                            on_score=self.set_score, on_kinds=self.set_kinds, on_page=self.show_page)
-        self.hive_page = None                        # made the first time it is opened
+        self.hive_page = self.honey_page = None      # made the first time they are opened
+        self.watcher = honey.Watcher(Corner)
 
         self.overlay = tk.Toplevel(root)
         with mss.mss() as sct:
@@ -339,6 +359,7 @@ class App:
         except Exception as error:
             print("system check failed, using default settings:", error, flush=True)
         self.checking = ""
+        self.watcher.start()                         # counts all the time, also while another page is open
 
     def set_score(self, value):
         global MIN_SCORE
@@ -349,13 +370,15 @@ class App:
         kinds.save(self.wanted, MIN_SCORE)
 
     def show_page(self, name):
-        """Switch between the tokens and the hive; searching just goes on."""
+        """Switch between the pages; searching and counting just go on."""
         if name == "Hive" and not self.hive_page:
             self.hive_page = HivePage(self.root, self.show_page, self.capture, window_flags)
-        self.panel.c.pack_forget()
-        if self.hive_page:
-            self.hive_page.c.pack_forget()
-        (self.hive_page if name == "Hive" else self.panel).c.pack()
+        if name == "Honey" and not self.honey_page:
+            self.honey_page = HoneyPage(self.root, self.show_page, self.watcher)
+        for page in (self.panel, self.hive_page, self.honey_page):
+            if page:
+                page.c.pack_forget()
+        {"Hive": self.hive_page, "Honey": self.honey_page}.get(name, self.panel).c.pack()
         self.root.update_idletasks()                 # keep the larger page on the screen
         x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - 20)
         y = min(self.root.winfo_y(), self.root.winfo_screenheight() - self.root.winfo_reqheight() - 80)
@@ -471,6 +494,8 @@ class App:
                 name = kinds.label(t[5])[2]
                 seen[name] = seen.get(name, 0) + 1
             self.panel.update(self.running, seen, facts, self.checking)
+            if self.honey_page and self.honey_page.c.winfo_ismapped():
+                self.honey_page.update()
         # drawing more often than the display refreshes reduces delay; if drawing is slow here, do it less often
         pause = 4 if self.hertz > 90 and self.settings.rate >= 60 else 8
         pause = max(pause, 2.5 * self.draw_ms)

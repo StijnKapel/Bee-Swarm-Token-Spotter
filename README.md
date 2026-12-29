@@ -1,6 +1,6 @@
 # Bee Swarm Token Spotter
 
-A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. It also has a **hive combo optimizer** that shows which combos fit in your hive together. Recognition is done by small AI models that run on your own PC.
+A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. It also has a **hive combo optimizer** that shows which combos fit in your hive together, and a **honey counter** that shows how much honey you make per hour. Recognition is done by small AI models that run on your own PC.
 
 ![The app window](docs/window.png)
 
@@ -49,6 +49,20 @@ Click **Hive** at the top of the window.
 Under **All combos** you can search for one combo, see which bees you are missing and make a plan for just that one.
 
 The app knows 151 combos, not all of them. Reading a hive from the screen works for bees the app has seen before; it remembers the ones you correct. It can only count bees it can see, and a hive with fewer than 7 bees may not be found.
+
+## Honey per hour
+
+Click **Honey** at the top of the window.
+
+![The honey page](docs/honey.png)
+
+The app reads the honey bar at the top of the game once per second and starts counting by itself. Put Roblox in full screen on your main display, so it can see the bar.
+
+- **Honey per hour** is the average of the last hour, or since the start if that is shorter. Honey you spend does not lower it.
+- **Goal:** type how much honey you want, such as `50B`, to see how long it still takes at this speed.
+- **Start over** sets everything back to zero. Closing the app does that too; only your goal is saved.
+
+If the bar is out of sight for more than 5 minutes, that time does not count.
 
 ## What it recognises
 

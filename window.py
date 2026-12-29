@@ -213,7 +213,8 @@ class Board:
 
     def pages(self, active, on_page):
         """The switch between the pages, in the same place on each of them."""
-        names, wide = ("Tokens", "Hive"), (LEFT - 20) / 2
+        names = ("Tokens", "Hive", "Honey")
+        wide = (LEFT - 20) / len(names)
         self.picture("pages", pill(self.z(LEFT - 20), self.z(34), self.z(17), POOL))
         self.picture("page_on", pill(self.z(wide), self.z(34), self.z(17), HONEY))
         self.c.create_image(self.z(20), self.z(16), image=self.images["pages"], anchor="nw")
