@@ -1,6 +1,6 @@
 # Bee Swarm Token Spotter
 
-A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. Recognition is done by small AI models that run on your own PC.
+A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. It also has a **hive combo optimizer** that shows which combos fit in your hive together. Recognition is done by small AI models that run on your own PC.
 
 ![The app window](docs/window.png)
 
@@ -34,6 +34,21 @@ You need Windows 10 or 11 (64-bit). A separate graphics card helps, but is not r
 Click the small coins to choose what gets a box. Drag **Strictness** to the left to find more, or to the right for fewer wrong boxes.
 
 The boxes also show up on screenshots you take with Windows + Shift + S.
+
+## Hive combos
+
+Click **Hive** at the top of the window.
+
+![The hive page](docs/hive.png)
+
+1. In the game, stand in front of your hive and click **View Hive**, so the whole hive is in view.
+2. In the app, click **Read from screen**. It finds the hive, counts the bees and names them. Click every gifted bee, and use − and + if the count is wrong. You can also fill in the hive yourself: set the slots, click a cell to change the bee, right-click it to make it gifted.
+3. Pick a goal, such as Pollen or Bombs & lobs, and click **Optimize**.
+4. **Plan** shows the combos that fit together, **Swaps** the steps to get there and **Slot Swappers** what that costs.
+
+Under **All combos** you can search for one combo, see which bees you are missing and make a plan for just that one.
+
+The app knows 151 combos, not all of them. Reading a hive from the screen works for bees the app has seen before; it remembers the ones you correct. It can only count bees it can see, and a hive with fewer than 7 bees may not be found.
 
 ## What it recognises
 

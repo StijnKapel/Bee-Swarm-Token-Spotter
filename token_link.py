@@ -7,6 +7,7 @@ import cv2, mss, numpy as np
 
 import kinds
 import system_check
+from hive_page import HivePage
 from window import Panel, draw_boxes
 from tracking import MAX_TOKENS, Field, Glide, Tracker, between
 
@@ -310,7 +311,8 @@ class App:
         self.wanted, score = kinds.load()
         self.set_score(score)
         self.panel = Panel(root, score, self.wanted, on_start=self.toggle,
-                           on_score=self.set_score, on_kinds=self.set_kinds)
+                           on_score=self.set_score, on_kinds=self.set_kinds, on_page=self.show_page)
+        self.hive_page = None                        # made the first time it is opened
 
         self.overlay = tk.Toplevel(root)
         with mss.mss() as sct:
@@ -345,6 +347,25 @@ class App:
     def set_kinds(self, wanted):
         self.wanted = wanted
         kinds.save(self.wanted, MIN_SCORE)
+
+    def show_page(self, name):
+        """Switch between the tokens and the hive; searching just goes on."""
+        if name == "Hive" and not self.hive_page:
+            self.hive_page = HivePage(self.root, self.show_page, self.capture, window_flags)
+        self.panel.c.pack_forget()
+        if self.hive_page:
+            self.hive_page.c.pack_forget()
+        (self.hive_page if name == "Hive" else self.panel).c.pack()
+        self.root.update_idletasks()                 # keep the larger page on the screen
+        x = min(self.root.winfo_x(), self.root.winfo_screenwidth() - self.root.winfo_reqwidth() - 20)
+        y = min(self.root.winfo_y(), self.root.winfo_screenheight() - self.root.winfo_reqheight() - 80)
+        self.root.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
+    @staticmethod
+    def capture():
+        """The main display, without our own windows."""
+        with mss.mss() as sct:
+            return grab(sct)
 
     def stop(self):
         self.running, self.held = False, []

@@ -7,6 +7,9 @@
 | `token_link.py` | The app: screen capture, models and search loop |
 | `tracking.py` | Keeps boxes on moving tokens. Uses nothing from Windows, so it can be tested on its own |
 | `window.py` | Looks of the window and the boxes |
+| `hive.py`, `combos.json` | The hive combo optimizer: which combos fit, which swaps, what they cost |
+| `hive_page.py` | The Hive page of the window |
+| `bee_looks.json` | Small pictures of bees in a hive, to recognise them on a screenshot |
 | `kinds.py`, `drops.json` | Names, colours and the order of the kinds in the drop model |
 | `system_check.py` | System check at startup |
 | `benchmark.py`, `benchmark.bat` | Measures the speed of each part and writes `benchmark.txt` |
@@ -27,6 +30,15 @@ At startup `best_device()` picks the fastest device. This is needed because Wind
 - `pace` takes the speed from the last 60 ms, `Glide` lets the drawn box glide to its position and `LEAD` draws it slightly ahead to make up for display delay.
 - Boxes are drawn up to 240 times per second on displays above 90 Hz, and motion is measured up to 120 times per second if the system check allows it. In a simulation with real game footage, drawing more often reduced shaking by about 30%. Measuring motion more than 120 times or searching more than 30 times per second hardly helped.
 - `steady` gives every box a fixed size. Coins spin, so the width reported by the model keeps changing.
+
+## Hive combos
+
+- `places` lists every spot where a combo fits in a hive of 5 columns and 10 rows. `solve` keeps filling the hive in a random order for 1.5 seconds and keeps the best result: as many combos as possible, then as many bees as possible that can stay where they are.
+- `arrange` turns that into swaps. Bees outside the combos only move to make room.
+- `find` looks for the hive on a screenshot: `shapes` searches for six-sided outlines at many sizes, `connect` links the ones that are neighbours, and `fit` lays a grid over them, also when the hive is seen at an angle. `count` then checks every cell for a level number and a face, and picks the part of the grid that is the hive. Slots fill row by row, so the last bee gives the count.
+- If that fails, the player clicks the four corners and `count_between` tries every number of rows.
+- `read` names the bees: `Eyes` compares each cell with `bee_looks.json` and with bees the player corrected earlier.
+- The player's hive is saved in `hive.json`, which is not part of the repository.
 
 ## How well it works
 

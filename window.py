@@ -20,7 +20,7 @@ MIST = "#93c1c4"        # caption
 INK = "#0b2a31"         # drawing on a coin
 HONEY = "#ffc53d"
 HONEY_EDGE = "#c98a12"
-WIDTH, HEIGHT = 728, 452
+WIDTH, HEIGHT = 728, 496
 LEFT = 224              # width of the left side
 HERE = Path(__file__).parent
 
@@ -42,7 +42,7 @@ def font(size, bold):
     return ImageFont.truetype(str(HERE / f"Fredoka-{600 if bold else 500}.ttf"), size)
 
 
-@lru_cache(maxsize=600)
+@lru_cache(maxsize=2000)
 def words(text, size, color, bold=False):
     """Text as an image, in our own font (which then does not have to be installed in Windows)."""
     f, lines = font(size, bold), text.split("\n")
@@ -166,54 +166,115 @@ def coin(size, key=None, face=AQUA, edge=EDGE, ink=INK, thick=.07):
 
 
 
-class Panel:
-    def __init__(self, root, score, wanted, on_start, on_score, on_kinds):
-        self.root, self.score, self.wanted = root, score, set(wanted)
+class Board:
+    """A page of the window: a canvas with our own text and buttons."""
+
+    def __init__(self, root, width, height):
+        self.root, self.over, self.images = root, None, {}
+        self.scale = max(min(root.winfo_fpixels("1i") / 96, (root.winfo_screenheight() - 90) / height), .75)
+        self.c = tk.Canvas(root, width=self.z(width), height=self.z(height), bg=DEEP, highlightthickness=0)
+
+    def z(self, v):
+        return int(round(v * self.scale))
+
+    def picture(self, name, image):
+        self.images[name] = ImageTk.PhotoImage(image, master=self.root)
+
+    def text(self, x, y, text, size, color, bold=False, anchor="nw", tags=()):
+        item = self.c.create_image(self.z(x), self.z(y), anchor=anchor, tags=tags)
+        self.images[item] = [None, (self.z(size), color, bold), None]
+        self.set_text(item, text)
+        return item
+
+    def set_text(self, item, text, color=None):
+        kept = self.images[item]
+        size, old, bold = kept[1]
+        if kept[0] == (text, color or old):
+            return
+        kept[0], kept[1] = (text, color or old), (size, color or old, bold)
+        kept[2] = ImageTk.PhotoImage(words(text, size, color or old, bold), master=self.root)
+        self.c.itemconfig(item, image=kept[2])
+
+    def hand(self, tag):
+        self.c.tag_bind(tag, "<Enter>", lambda _: self.hover(tag))
+        self.c.tag_bind(tag, "<Leave>", lambda _: self.hover(None))
+
+    def button(self, tag, action):
+        self.c.tag_bind(tag, "<Button-1>", lambda _: action())
+        self.hand(tag)
+
+    def hover(self, tag):
+        self.over = tag
+        self.c.config(cursor="hand2" if tag else "")
+        self.paint()
+
+    def paint(self):
+        pass
+
+    def pages(self, active, on_page):
+        """The switch between the pages, in the same place on each of them."""
+        names, wide = ("Tokens", "Hive"), (LEFT - 20) / 2
+        self.picture("pages", pill(self.z(LEFT - 20), self.z(34), self.z(17), POOL))
+        self.picture("page_on", pill(self.z(wide), self.z(34), self.z(17), HONEY))
+        self.c.create_image(self.z(20), self.z(16), image=self.images["pages"], anchor="nw")
+        for i, name in enumerate(names):
+            x, tag = 20 + i * wide, f"page_{name}"
+            if name == active:
+                self.c.create_image(self.z(x), self.z(16), image=self.images["page_on"], anchor="nw")
+            else:
+                self.c.create_rectangle(self.z(x), self.z(16), self.z(x + wide), self.z(50), outline="", fill="", tags=tag)
+            self.text(x + wide / 2, 33, name, 14, INK if name == active else FOAM, True, "center", tag)
+            if name != active:
+                self.button(tag, lambda n=name: on_page(n))
+
+
+class Panel(Board):
+    def __init__(self, root, score, wanted, on_start, on_score, on_kinds, on_page):
+        super().__init__(root, WIDTH, HEIGHT)
+        self.score, self.wanted = score, set(wanted)
         self.on_start, self.on_score, self.on_kinds = on_start, on_score, on_kinds
-        self.running, self.checking, self.over, self.last = False, False, None, None
+        self.running, self.checking, self.last = False, False, None
         self.seen, self.spin, self.note_until = {}, None, 0.0
-        self.scale = max(min(root.winfo_fpixels("1i") / 96, (root.winfo_screenheight() - 90) / HEIGHT), .75)
-        self.images, self.cells = {}, {}
-        z = self.z
+        self.cells = {}
         root.configure(bg=DEEP)
         root.resizable(False, False)
         self.icon = ImageTk.PhotoImage(coin(64, "token_link", HONEY, HONEY_EDGE), master=root)
         root.iconphoto(True, self.icon)
-        self.c = c = tk.Canvas(root, width=z(WIDTH), height=z(HEIGHT), bg=DEEP, highlightthickness=0)
-        c.pack()
+        self.c.pack()
+        self.pages("Tokens", on_page)
         self.build_left()
         self.build_tray()
         self.move_knob()
         self.paint()
         self.dark_title()
         for key, action in (("<space>", on_start), ("<Return>", on_start)):
-            root.bind(key, lambda _, act=action: act())
+            root.bind(key, lambda _, act=action: act() if self.c.winfo_ismapped() else None)
 
     # --- left: the big coin and the slider
     def build_left(self):
         c, z, mid = self.c, self.z, 20 + LEFT / 2 - 10
         self.big = 164
-        self.main = c.create_image(z(mid), z(106), tags="main")
-        self.state = self.text(mid, 214, "", 17, FOAM, True, "center")
+        self.main = c.create_image(z(mid), z(150), tags="main")
+        self.state = self.text(mid, 258, "", 17, FOAM, True, "center")
         self.button("main", self.on_start)
 
-        self.text(20, 254, "Strictness", 14, FOAM, True)
-        self.value = self.text(LEFT, 254, "", 14, HONEY, True, "ne")
-        self.track = (29, LEFT - 9, 293)
+        self.text(20, 298, "Strictness", 14, FOAM, True)
+        self.value = self.text(LEFT, 298, "", 14, HONEY, True, "ne")
+        self.track = (29, LEFT - 9, 337)
         x0, x1, y = self.track
         self.picture("groove", pill(z(x1 - x0 + 8), z(6), z(3), POOL_UP))
         c.create_image(z(x0 - 4), z(y), image=self.images["groove"], anchor="w", tags="slide")
         self.fill = c.create_image(z(x0 - 4), z(y), anchor="w", tags="slide")
         self.picture("knob", coin(z(22), None, FOAM, MIST, thick=.1))
         self.knob = c.create_image(0, z(y), image=self.images["knob"], tags="slide")
-        self.text(20, 308, "finds more", 12, MIST)
-        self.text(LEFT, 308, "fewer mistakes", 12, MIST, anchor="ne")
+        self.text(20, 352, "finds more", 12, MIST)
+        self.text(LEFT, 352, "fewer mistakes", 12, MIST, anchor="ne")
         c.create_rectangle(z(12), z(y - 16), z(LEFT + 8), z(y + 16), outline="", fill="", tags="slide")
         for event in ("<Button-1>", "<B1-Motion>"):
             c.tag_bind("slide", event, self.drag)
         self.hand("slide")
 
-        self.facts = self.text(20, 366, "", 12, MIST)
+        self.facts = self.text(20, 410, "", 12, MIST)
 
     # --- right: the tray of coins; click = box or no box
     def build_tray(self):
@@ -231,11 +292,11 @@ class Panel:
                 row, x = 1 + n // 6, left + n % 6 * step
             else:                                                # top row: four coins with space between them
                 row, x = 0, x0 + 12 + (n + (0 if group == "bee" else 2) + .5) * 108
-            y = 110 + row * 94 + (26 if row else 0)
+            y = 118 + row * 104 + (26 if row else 0)
             self.make_cell(key, name, x, y)
-        y = 178
+        y = 190
         c.create_line(z(x0 + 20), z(y), z(WIDTH - 36), z(y), fill=POOL_UP, width=z(2))
-        self.note = self.text(x0 + 20, 406, "", 12, MIST)
+        self.note = self.text(x0 + 20, 446, "", 12, MIST)
 
     def make_cell(self, key, name, x, y):
         c, z, tag = self.c, self.z, f"kind_{key}"
@@ -271,41 +332,6 @@ class Panel:
     def say(self, text, seconds):
         self.set_text(self.note, text)
         self.note_until = time.perf_counter() + seconds
-
-    # --- helpers
-    def z(self, v):
-        return int(round(v * self.scale))
-
-    def picture(self, name, image):
-        self.images[name] = ImageTk.PhotoImage(image, master=self.root)
-
-    def text(self, x, y, text, size, color, bold=False, anchor="nw", tags=()):
-        item = self.c.create_image(self.z(x), self.z(y), anchor=anchor, tags=tags)
-        self.images[item] = [None, (self.z(size), color, bold), None]
-        self.set_text(item, text)
-        return item
-
-    def set_text(self, item, text, color=None):
-        kept = self.images[item]
-        size, old, bold = kept[1]
-        if kept[0] == (text, color or old):
-            return
-        kept[0], kept[1] = (text, color or old), (size, color or old, bold)
-        kept[2] = ImageTk.PhotoImage(words(text, size, color or old, bold), master=self.root)
-        self.c.itemconfig(item, image=kept[2])
-
-    def hand(self, tag):
-        self.c.tag_bind(tag, "<Enter>", lambda _: self.hover(tag))
-        self.c.tag_bind(tag, "<Leave>", lambda _: self.hover(None))
-
-    def button(self, tag, action):
-        self.c.tag_bind(tag, "<Button-1>", lambda _: action())
-        self.hand(tag)
-
-    def hover(self, tag):
-        self.over = tag
-        self.c.config(cursor="hand2" if tag else "")
-        self.paint()
 
     def dark_title(self):
         """Windows title bar in the colour of the window."""
