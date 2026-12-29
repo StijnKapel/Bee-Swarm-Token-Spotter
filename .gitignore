@@ -1,0 +1,25 @@
+# Gemaakt door de app; hier kan je spelersnaam of bureaublad op staan
+opnames/
+debug/
+schermfotos/
+instellingen.json
+meting.txt
+logboek.txt
+
+# Trainingsgegevens
+voorbeelden/
+testbeelden/
+labels.json
+uitsnedes*.zip
+drops_training*.zip
+*.pt
+
+# Pakketten horen bij Releases
+Token_Link_Finder.zip
+
+# Python en systeem
+__pycache__/
+*.pyc
+.venv/
+Thumbs.db
+desktop.ini

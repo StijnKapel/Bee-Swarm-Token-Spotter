@@ -1,0 +1,7 @@
+# De kant-en-klare zip gebruikt Python 3.12 met dezelfde pakketten
+opencv-python
+numpy
+mss
+pillow
+onnxruntime-directml
+dxcam
