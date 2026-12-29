@@ -3,3 +3,4 @@
 *.onnx binary
 *.ttf binary
 *.png binary
+*.exe binary

@@ -10,7 +10,11 @@ The app only looks at your screen. It never clicks or moves anything, and it doe
 
 ## Install
 
-**Without Python.** Download `Bee_Swarm_Token_Spotter.zip` from Releases, extract all of it and double-click `Bee Swarm Token Spotter.bat`. Windows may say it does not recognise the app, because it is not signed by a company.
+**The easy way.** Download [`Bee_Swarm_Token_Spotter.exe`](Bee_Swarm_Token_Spotter.exe) (click **Download raw file** on its page) and double-click it. The first start takes a little longer, because the app unpacks itself. You do not need Python or administrator rights.
+
+Windows may say it does not recognise the app, because it is not signed by a company. Click **More info** and then **Run anyway** if you trust it.
+
+To remove the app, delete the exe and the folder `%LOCALAPPDATA%\Bee Swarm Token Spotter`.
 
 **With Python (3.10 or newer).** Download this code and double-click `start_token_link.bat`. It installs the required packages and starts the app. You can also do it yourself:
 
