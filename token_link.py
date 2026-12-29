@@ -1,4 +1,4 @@
-"""Token Link Finder: recognises tokens and drops with small AI models. Never clicks or moves by itself."""
+"""Bee Swarm Token Spotter: recognises tokens and drops with small AI models. Never clicks or moves by itself."""
 import ctypes, os, threading, time, tkinter as tk
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -291,7 +291,7 @@ class App:
         self.frozen = False                          # boxes on hold and visible for screenshots
         self.snip_until = 0.0                        # visible until then because of Windows + Shift + S
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.title("Token Link Finder")
+        root.title("Bee Swarm Token Spotter")
         root.attributes("-topmost", True)
         self.wanted, score = kinds.load()
         self.set_score(score)

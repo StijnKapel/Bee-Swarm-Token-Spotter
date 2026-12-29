@@ -1,4 +1,4 @@
-# Token Link Finder
+# Bee Swarm Token Spotter
 
 A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. Recognition is done by small AI models that run on your own PC.
 
@@ -6,9 +6,11 @@ A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee 
 
 The app only looks at your screen. It never clicks or moves anything, and it does not send any data.
 
+> **Made completely by AI.** [Claude](https://claude.ai), the AI model from Anthropic, wrote all the code and documentation, trained the recognition models and drew the icons in the app. The owner of this repository came up with the idea, supplied the game footage and tested the app while playing.
+
 ## Install
 
-**Without Python.** Download `Token_Link_Finder_Windows.zip` from Releases, extract all of it and double-click `Token Link Finder.bat`. Windows may say it does not recognise the app, because it is not signed by a company.
+**Without Python.** Download `Bee_Swarm_Token_Spotter.zip` from Releases, extract all of it and double-click `Bee Swarm Token Spotter.bat`. Windows may say it does not recognise the app, because it is not signed by a company.
 
 **With Python (3.10 or newer).** Download this code and double-click `start_token_link.bat`. It installs the required packages and starts the app. You can also do it yourself:
 

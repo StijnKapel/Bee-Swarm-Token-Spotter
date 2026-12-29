@@ -20,6 +20,7 @@ drops_training*.zip
 
 # Packages belong in Releases
 Token_Link_Finder*.zip
+Bee_Swarm_Token_Spotter*.zip
 
 # Python and system
 __pycache__/
