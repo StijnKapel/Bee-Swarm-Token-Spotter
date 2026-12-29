@@ -36,8 +36,9 @@ class Field:
         left, top = int(0.11 * w), int(0.08 * h)                # menus do not move, so leave them out
         part = frame[top:int(0.86 * h), left:]
         shrink = max(h / 360, 1.0)                              # small is enough, and equally fast on every screen
-        small = cv2.cvtColor(cv2.resize(part, (int(part.shape[1] / shrink), int(part.shape[0] / shrink)),
-                                        interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        size = (int(part.shape[1] / shrink), int(part.shape[0] / shrink))
+        skip = max(int(shrink / 2), 1)                          # on large screens, skip rows and columns first
+        small = cv2.resize(np.ascontiguousarray(part[::skip, ::skip, 1]), size, interpolation=cv2.INTER_AREA)
         previous, self.previous = self.previous, small
         self.repeat = previous is not None and previous.shape == small.shape \
             and cv2.norm(previous, small, cv2.NORM_INF) <= 2

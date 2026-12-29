@@ -3,6 +3,8 @@ import statistics
 import time
 from dataclasses import dataclass
 
+import numpy as np
+
 GPU_SHARE = 0.5         # searching may keep the graphics card busy for at most this share of the time
 CPU_SHARE = 0.35        # less on the processor, because the game needs it
 SCAN_MAX, SCAN_MIN = 30, 3
@@ -25,7 +27,8 @@ def choose(scan_ms, on_gpu, capture_ms, motion_ms, fast_capture):
     scan_rate = min(max(1000 * share / scan_ms, SCAN_MIN), SCAN_MAX)
     # fast capture waits for a new frame, which costs no computing time
     work = motion_ms + (3 if fast_capture else capture_ms)
-    rate = 60 if work <= 14 else 45 if work <= 24 else 30
+    # measuring motion more than 120 times per second did not make the boxes noticeably better
+    rate = 120 if work <= 8 and on_gpu else 60 if work <= 14 else 45 if work <= 24 else 30
     name = "fast" if scan_rate >= 20 and rate >= 45 else "normal" if scan_rate >= 7 else "light"
     return Settings(rate, scan_rate, share, name)
 
@@ -48,8 +51,10 @@ def check(camera_class, field_class, best_device, search, say):
         fast = camera.name == "fast"
     say("motion")
     field = field_class()
-    field.update(frame)
-    motion_ms = timed(lambda: field.update(frame), 6)
+    # alternate two shifted frames: Field skips identical frames, which would make measuring look free
+    pair = [frame, np.roll(frame, 8, axis=1)]
+    field.update(pair[1])
+    motion_ms = timed(lambda: (pair.reverse(), field.update(pair[1])), 8)
     say("graphics card and processor")
     device = best_device()
     search(frame)                                    # the first run is startup

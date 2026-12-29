@@ -265,6 +265,19 @@ def same(a, b):
     return np.hypot(a[1] - b[1], a[2] - b[2]) < 0.6 * max(a[3], a[4], b[3], b[4])
 
 
+def screen_hertz():
+    """How often per second the main display refreshes; 60 if that cannot be found."""
+    try:
+        user, gdi = ctypes.windll.user32, ctypes.windll.gdi32
+        user.GetDC.restype = ctypes.c_void_p
+        screen = ctypes.c_void_p(user.GetDC(None))
+        hertz = gdi.GetDeviceCaps(screen, 116)
+        user.ReleaseDC(None, screen)
+        return hertz if hertz > 1 else 60
+    except Exception:
+        return 60
+
+
 def window_flags(win, clickthrough=False, hidden=True):
     """Windows: include the window in screen captures or not, optionally click-through."""
     try:
@@ -285,6 +298,7 @@ class App:
         self.settings, self.checking = system_check.Settings(), "start"
         self.fps, self.snapshot, self.shown = 0.0, (None, []), []
         self.glide = Glide()
+        self.hertz, self.draw_ms, self.drawn, self.draws = screen_hertz(), 0.0, 0, 0
         self.held = []
         self.camera, self.panel_at = "normal", 0.0
         self.scans = 0.0
@@ -409,6 +423,7 @@ class App:
             pass
 
     def draw(self):
+        began = time.perf_counter()
         self.keys()
         if not self.frozen:
             self.held = [t for t in self.glide.move(self.snapshot, time.perf_counter())
@@ -417,21 +432,28 @@ class App:
         if shown != self.shown:
             self.shown = shown
             draw_boxes(self.canvas, shown)
+            self.canvas.update_idletasks()
+            self.draw_ms += 0.1 * ((time.perf_counter() - began) * 1000 - self.draw_ms)
+        self.drawn += 1
         now = time.perf_counter()
         if now - self.panel_at > 0.2:                            # the window itself does not need to update that often
+            self.draws, self.drawn = round(self.drawn / (now - self.panel_at)), 0
             self.panel_at = now
             where = "the graphics card" if BEST and BEST[0] >= 0 else "the processor"
             facts = "" if self.checking else (f"System check: {self.settings.name}\n"
                                               f"searches up to {self.settings.scan_rate:.0f} times per second\non {where}")
             if self.running:
                 facts = (f"{self.fps:.0f} frames/s   {self.scans:.0f} searches/s\n"
-                         f"{TIMING['on']}, {TIMING['ms']:.0f} ms\n{self.camera} capture")
+                         f"{TIMING['on']}, {TIMING['ms']:.0f} ms\n{self.camera} capture, draws {self.draws}x per s")
             seen = {}
             for t in shown:
                 name = kinds.label(t[5])[2]
                 seen[name] = seen.get(name, 0) + 1
             self.panel.update(self.running, seen, facts, self.checking)
-        self.root.after(8, self.draw)
+        # drawing more often than the display refreshes reduces delay; if drawing is slow here, do it less often
+        pause = 4 if self.hertz > 90 and self.settings.rate >= 60 else 8
+        pause = max(pause, 2.5 * self.draw_ms)
+        self.root.after(max(round(pause - (time.perf_counter() - began) * 1000), 1), self.draw)
 
 
 if __name__ == "__main__":
