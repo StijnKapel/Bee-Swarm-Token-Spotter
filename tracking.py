@@ -17,6 +17,7 @@ WINDOW = 0.06       # measure speed over this many seconds
 FIT = 0.35          # weight of the local correction (refine)
 MEMORY = 2.5        # seconds used to determine the fixed box size (a bit over one spin)
 STRANGE_SHOW = 5.0  # a drop with an unknown icon has to prove itself longer
+OWN = 0.35          # how quickly the own speed of a lob follows what was measured
 
 
 def warp(H, x, y):
@@ -112,10 +113,17 @@ def steady(t, at, measured=None):
         t["box"] += 0.12 * (goal - t["box"])
 
 
+def fly(t, before, passed, part=OWN):
+    """The own speed of a lob: what is left after the motion of the field and the speed it already had."""
+    t["own"] = tuple(min(max(v + part * (now - was) / passed, -4000), 4000)
+                     for v, now, was in zip(t["own"], (t["x"], t["y"]), before))
+
+
 class Tracker:
     """check(frame, spots) gives a confidence for each (x, y, w, h, group) and, for drops, the chance per kind.
 
-    group is "link" (Token Link) or "drop" (light blue coin); names is the list of kinds of the drop model.
+    group is "link" (Token Link), "drop" (light blue coin) or "lob" (a ball that flies by itself); names is the list of
+    kinds of the drop model.
     """
 
     def __init__(self, check, names=()):
@@ -123,10 +131,10 @@ class Tracker:
         self.field = Field()
         self.tracks, self.number = [], 0
         self.since_scan = np.eye(3)      # motion since the frame that is being searched
-        self.at = None
+        self.at = self.scan_at = None
 
     def scan_started(self):
-        self.since_scan = np.eye(3)
+        self.since_scan, self.scan_at = np.eye(3), self.at
 
     def step(self, frame, at, found=None, sure_from=0.5):
         """New frame (captured at time at); found is the result of a finished search."""
@@ -137,6 +145,7 @@ class Tracker:
                 self.merge(frame, self.at, found, sure_from)
                 self.one_per_coin()
             return self.tracks
+        passed = min(at - self.at, 0.1) if self.at is not None else 0.0
         self.at = at
         moved = H is not None
         if moved:
@@ -151,8 +160,14 @@ class Tracker:
                 t["x"], t["y"] = x, y
             else:
                 jump = (0.0, 0.0)
+            if t["group"] == "lob":                             # flies on top of the motion of the field
+                own = (t["own"][0] * passed, t["own"][1] * passed)
+                t["x"], t["y"], jump = t["x"] + own[0], t["y"] + own[1], (jump[0] + own[0], jump[1] + own[1])
             t["speed"] = pace(t, at, jump)
+            before = t["x"], t["y"]
             self.refine(frame, t, at)
+            if t["group"] == "lob" and passed > 1e-3:
+                fly(t, before, passed)
             steady(t, at)
 
         if found is not None:
@@ -200,11 +215,20 @@ class Tracker:
         free = list(self.tracks)
         for score, x, y, w, h, group, chances in sorted(found, key=lambda f: -f[0]):
             x, y = warp(self.since_scan, x, y)
-            near = min((t for t in free if t["group"] == group), key=lambda t: np.hypot(t["x"] - x, t["y"] - y), default=None)
-            if near and np.hypot(near["x"] - x, near["y"] - y) < 0.6 * max(w, h, near["w"], near["h"]):
+            old = min(max(at - self.scan_at, 0.0), 0.2) if self.scan_at is not None else 0.0
+            here = lambda t: (x + t["own"][0] * old, y + t["own"][1] * old)     # a lob flew on since that frame
+            near = min((t for t in free if t["group"] == group),
+                       key=lambda t: np.hypot(t["x"] - here(t)[0], t["y"] - here(t)[1]), default=None)
+            reach = 0.6 if group != "lob" else 1.5 if near and not near["flown"] else 0.9
+            if near and np.hypot(near["x"] - here(near)[0], near["y"] - here(near)[1]) < reach * max(w, h, near["w"], near["h"]):
                 free.remove(near)
+                x, y = here(near)
                 off = np.hypot(near["x"] - x, near["y"] - y)
                 part = min(max(PULL, (off - 12) / 25), 1.0)      # dampen small jumps of the model
+                if group == "lob":
+                    part = max(part, 0.5)
+                    fly(near, (2 * near["x"] - x, 2 * near["y"] - y), max(at - near["met"], 0.02), 0.5 if near["flown"] else 1.0)
+                    near["met"], near["flown"] = at, True
                 near["x"] += part * (x - near["x"])
                 near["y"] += part * (y - near["y"])
                 near["w"] += 0.3 * (w - near["w"])
@@ -219,6 +243,7 @@ class Tracker:
                                     "proof": 1.0, "scored": at, "shown": False, "alike": True,
                                     "look": gray(frame, x, y, w, h), "group": group, "votes": chances,
                                     "trust": 0.0, "double": False,
+                                    "own": (0.0, 0.0), "met": at, "flown": False,
                                     "zoom": 1.0, "sizes": [(at, max(w, h))], "box": max(w, h), "resize": False})
         # what the search did not see: look again at that spot
         self.look_again(frame, at, free, sure_from)
@@ -243,8 +268,8 @@ class Tracker:
         t["shown"] = t["shown"] or t["proof"] >= enough
 
     def key(self, t):
-        if t["group"] == "link":
-            return "token_link"
+        if t["group"] != "drop":
+            return "token_link" if t["group"] == "link" else "lob"
         return self.names[1 + int(np.argmax(t["votes"][1:]))]   # 0 is "nothing"
 
     def visible(self, now):

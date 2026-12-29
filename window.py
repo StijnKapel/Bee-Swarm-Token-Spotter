@@ -96,6 +96,11 @@ def glyph(d, key, s, ink):
         d.ellipse(box(.47, .27, .78, .58), fill=ink)
         poly((.245, .5), (.755, .5), (.5, .79))
         poly((.4, .4), (.6, .4), (.7, .55), (.3, .55))
+    elif key == "lob":
+        d.ellipse(box(.34, .3, .8, .76), fill=ink)
+        d.polygon(star(.57 * s, .53 * s, .17 * s, 7, .5), fill="#b7f26b")
+        for x, y, long in ((.15, .42, .13), (.11, .55, .17), (.17, .68, .13)):
+            line((x, y), (x + long, y), width=.05)
     elif key == "star_treat":
         for a in range(5):
             x, y = .5 + .19 * math.cos(math.radians(72 * a - 90)), .5 + .19 * math.sin(math.radians(72 * a - 90))
@@ -291,8 +296,8 @@ class Panel(Board):
             n = count[group] = count.get(group, -1) + 1
             if group == "drop":
                 row, x = 1 + n // 6, left + n % 6 * step
-            else:                                                # top row: four coins with space between them
-                row, x = 0, x0 + 12 + (n + (0 if group == "bee" else 2) + .5) * 108
+            else:                                                # top row: five coins with space between them
+                row, x = 0, x0 + 12 + (n + (0 if group == "bee" else 3) + .5) * 86.4
             y = 118 + row * 104 + (26 if row else 0)
             self.make_cell(key, name, x, y)
         y = 190

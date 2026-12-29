@@ -60,10 +60,12 @@ def grab(sct, region=None):
 MIN_SCORE = 0.50     # confidence of the second check; set with the slider
 MIN_FIRST = 0.10     # the first model may choose broadly, the check filters
 MIN_DROP = 0.25      # the same, for the light blue coins
+LOB_EXTRA = 0.10     # lobs have to beat the strictness by this much: balloons and seeds look a bit like them
 HERE = Path(__file__).parent
 MODEL = np.fromfile(HERE / "token_model.onnx", np.uint8)
 CHECK = np.fromfile(HERE / "check_model.onnx", np.uint8)
 DROPS = np.fromfile(HERE / "drop_model.onnx", np.uint8)
+LOBS = np.fromfile(HERE / "lob_model.onnx", np.uint8)
 LOCAL = threading.local()
 
 
@@ -119,11 +121,11 @@ def best_device():
 
 
 def run(name, blob, big=False):
-    """Runs one of the three models. Every thread gets its own copy."""
+    """Runs one of the four models. Every thread gets its own copy."""
     if not hasattr(LOCAL, "nets"):
         LOCAL.nets = {}
     key = (name, big)
-    data = {"search": MODEL, "check": CHECK, "kind": DROPS}[name]
+    data = {"search": MODEL, "check": CHECK, "kind": DROPS, "lob": LOBS}[name]
     if ort:
         if key not in LOCAL.nets:
             if big:                                 # the whole screen: on the fastest device
@@ -134,7 +136,7 @@ def run(name, blob, big=False):
     if key not in LOCAL.nets:
         LOCAL.nets[key] = cv2.dnn.readNetFromONNX(data)
     net = LOCAL.nets[key]
-    if name == "search":
+    if name == "search" or name == "lob" and len(blob) == 1:
         net.setInput(blob)
         return net.forward()
     out = []
@@ -165,11 +167,25 @@ def check_many(img, spots):
     if drops:
         for i, chances in zip(drops, run("kind", cuts(img, [spots[i] for i in drops]))):
             out[i] = (1.0 - float(chances[0]), chances)
+    lobs = [i for i, s in enumerate(spots) if s[4] == "lob"]
+    if lobs:                                            # the search model itself, on just that spot
+        heat = run("lob", lob_cuts(img, [spots[i] for i in lobs]))[:, 0]
+        for i, h in zip(lobs, heat):
+            out[i] = (float(h[8:16, 8:16].max()) - LOB_EXTRA, None)
     return out
 
 
-def candidates(img, min_link, min_drop=9.0, limit=30):
-    """First model: every spot that looks like a Token Link or a drop: (score, x, y, w, h, group)."""
+def lob_cuts(img, spots):
+    """96x96 crops around every spot, reduced just like the whole screen is."""
+    scale = 720 / img.shape[0] if img.shape[0] > 600 else 0.5
+    out = [cv2.warpAffine(img, np.float32([[1 / scale, 0, x - 48 / scale], [0, 1 / scale, y - 48 / scale]]), (96, 96),
+                          flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REFLECT)
+           for x, y, *_ in spots]
+    return cv2.dnn.blobFromImages(out, 1 / 255)
+
+
+def shrink(img):
+    """The screen as the search models want it: (input, left, top, scale, whether it is the whole screen)."""
     H, W = img.shape[:2]
     left, top, scale = 0, 0, 0.5
     if H > 600:                                         # skip the menus of the game
@@ -180,31 +196,42 @@ def candidates(img, min_link, min_drop=9.0, limit=30):
     h, w = small.shape[:2]
     small = cv2.copyMakeBorder(small, 0, -h % 4, 0, -w % 4, cv2.BORDER_REFLECT)
     big = small.shape[0] * small.shape[1] > 400_000      # only the whole screen goes to the graphics card
-    blob = cv2.dnn.blobFromImage(small, 1 / 255)
+    return cv2.dnn.blobFromImage(small, 1 / 255), left, top, scale, big
+
+
+def search(name, blob, big):
     try:
-        out = run("search", blob, big)[0]
+        return run(name, blob, big)[0]
     except Exception:
         if not (big and ort and BEST and BEST[0] >= 0):
             raise
         BEST[0], TIMING["on"] = -1, "processor"          # graphics card does not work: go on without it
-        LOCAL.nets.pop(("search", True), None)
-        out = run("search", blob, big)[0]
-    best = []
-    for group, first, least in (("link", 0, min_link), ("drop", 3, min_drop)):
-        heat = out[first]
-        peaks = (heat == cv2.dilate(heat, np.ones((5, 5), np.uint8))) & (heat >= least)
-        hits = []
-        for y, x in zip(*np.nonzero(peaks)):
-            bw, bh = np.exp(np.clip(out[first + 1:first + 3, y, x], -3, 2)) * 32 / scale
-            dx, dy = between(heat[y], x), between(heat[:, x], y)     # finer than the 8 pixel grid
-            cx, cy = ((x + dx) * 4 + 1.5) / scale + left, ((y + dy) * 4 + 1.5) / scale + top
-            hits.append((float(heat[y, x]), float(cx), float(cy), float(bw) * 1.1, float(bh) * 1.1, group))
-        kept = []
-        for f in sorted(hits, reverse=True):
-            if len(kept) < limit and not any(same(f, b) for b in kept):
-                kept.append(f)
-        best += kept
-    return best
+        LOCAL.nets.clear()
+        return run(name, blob, big)[0]
+
+
+def peaks_in(out, first, least, group, view, limit=30):
+    """The spots in the answer of a search model: (score, x, y, w, h, group), the most certain first."""
+    _, left, top, scale, _ = view
+    heat = out[first]
+    peaks = (heat == cv2.dilate(heat, np.ones((5, 5), np.uint8))) & (heat >= least)
+    hits = []
+    for y, x in zip(*np.nonzero(peaks)):
+        bw, bh = np.exp(np.clip(out[first + 1:first + 3, y, x], -3, 2)) * 32 / scale
+        dx, dy = between(heat[y], x), between(heat[:, x], y)     # finer than the 8 pixel grid
+        cx, cy = ((x + dx) * 4 + 1.5) / scale + left, ((y + dy) * 4 + 1.5) / scale + top
+        hits.append((float(heat[y, x]), float(cx), float(cy), float(bw) * 1.1, float(bh) * 1.1, group))
+    kept = []
+    for f in sorted(hits, reverse=True):
+        if len(kept) < limit and not any(same(f, b) for b in kept):
+            kept.append(f)
+    return kept
+
+
+def candidates(view, min_link, min_drop=9.0):
+    """First model: every spot that looks like a Token Link or a drop."""
+    out = search("search", view[0], view[4])
+    return peaks_in(out, 0, min_link, "link", view) + peaks_in(out, 3, min_drop, "drop", view)
 
 
 def find_tokens(img, min_score=None, wanted=None):
@@ -212,11 +239,14 @@ def find_tokens(img, min_score=None, wanted=None):
     min_score = MIN_SCORE if min_score is None else min_score
     wanted = kinds.LEARNED if wanted is None else wanted
     began = time.perf_counter()
-    found = candidates(img, MIN_FIRST if "token_link" in wanted else 9.0,
-                       MIN_DROP if set(wanted) - {"token_link"} else 9.0)
+    view, coins = shrink(img), set(wanted) - {"lob"}
+    found = candidates(view, MIN_FIRST if "token_link" in coins else 9.0,
+                       MIN_DROP if coins - {"token_link"} else 9.0) if coins else []
+    lobs = peaks_in(search("lob", view[0], view[4]), 0, min_score + LOB_EXTRA, "lob", view) if "lob" in wanted else []
     looked = time.perf_counter()
     hits = [(score, *f[1:], chances) for (score, chances), f in zip(check_many(img, [f[1:] for f in found]), found)
             if score >= min_score]
+    hits += [(f[0] - LOB_EXTRA, *f[1:], None) for f in lobs]
     if img.shape[0] > 600:
         ended = time.perf_counter()
         TIMING.update(ms=(ended - began) * 1000, first=(looked - began) * 1000,
@@ -334,19 +364,24 @@ class App:
         self.hive_page = self.honey_page = None      # made the first time they are opened
         self.watcher = honey.Watcher(Corner)
 
-        self.overlay = tk.Toplevel(root)
-        with mss.mss() as sct:
-            m = sct.monitors[1]
-        self.overlay.geometry(f"{m['width']}x{m['height']}+0+0")
-        self.overlay.overrideredirect(True)
-        self.overlay.attributes("-topmost", True)
-        self.overlay.attributes("-transparentcolor", KEY)
-        self.canvas = tk.Canvas(self.overlay, bg=KEY, highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
-        window_flags(self.overlay, clickthrough=True)
+        self.overlay, self.canvas = self.glass()
         window_flags(root)
         threading.Thread(target=self.check_system, daemon=True).start()
         self.draw()
+
+    def glass(self):
+        """A see-through window over the whole main display; clicks go through to the game."""
+        window = tk.Toplevel(self.root)
+        with mss.mss() as sct:
+            m = sct.monitors[1]
+        window.geometry(f"{m['width']}x{m['height']}+0+0")
+        window.overrideredirect(True)
+        window.attributes("-topmost", True)
+        window.attributes("-transparentcolor", KEY)
+        canvas = tk.Canvas(window, bg=KEY, highlightthickness=0)
+        canvas.pack(fill="both", expand=True)
+        window_flags(window, clickthrough=True)
+        return window, canvas
 
     def check_system(self):
         """Once at startup; until it is done the search cannot be started."""
@@ -372,7 +407,7 @@ class App:
     def show_page(self, name):
         """Switch between the pages; searching and counting just go on."""
         if name == "Hive" and not self.hive_page:
-            self.hive_page = HivePage(self.root, self.show_page, self.capture, window_flags)
+            self.hive_page = HivePage(self.root, self.show_page, self.capture, window_flags, self.glass)
         if name == "Honey" and not self.honey_page:
             self.honey_page = HoneyPage(self.root, self.show_page, self.watcher)
         for page in (self.panel, self.hive_page, self.honey_page):
@@ -440,6 +475,8 @@ class App:
 
     def close(self):
         kinds.save(self.wanted, MIN_SCORE)
+        if self.hive_page:
+            self.hive_page.stop_showing()
         self.root.destroy()
 
     def show_in_captures(self, on):

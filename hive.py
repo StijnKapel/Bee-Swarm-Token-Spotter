@@ -282,14 +282,19 @@ class Eyes:
         px, py = np.clip(px, 0, image.shape[1] - 1).astype(int), np.clip(py, 0, image.shape[0] - 1).astype(int)
         return image[py, px, ::-1].astype(np.float32).mean(1).astype(np.uint8).ravel()
 
-    def look(self, image, x, y, wide, tall):
-        """The best matching bee: name, error, lead over the second bee, picture and offset."""
+    def look(self, image, x, y, wide, tall, known=None):
+        """The best matching bee: name, error, lead over the second bee, picture and offset.
+        known: compare only with these (name, picture)."""
+        names, looks, grounds = self.names, self.looks, self.grounds
+        if known:
+            names = [n for n, _ in known]
+            looks, grounds = self.prepare(np.stack([p for _, p in known]))
         spots = [(s, u * wide, v * tall) for s in self.SCALES for u in self.STEPS for v in self.STEPS]
         raw = np.stack([self.picture(image, x + u, y + v, wide * s, tall * s) for s, u, v in spots])
         flat, ground = self.prepare(raw)
-        error = (1 - flat @ self.looks.T) * 100 + np.abs(ground[:, None] - self.grounds[None]).sum(2) / 765 * 40
+        error = (1 - flat @ looks.T) * 100 + np.abs(ground[:, None] - grounds[None]).sum(2) / 765 * 40
         best = {}
-        for t, name in enumerate(self.names):
+        for t, name in enumerate(names):
             k = int(error[:, t].argmin())
             if name not in best or error[k, t] < best[name][0]:
                 best[name] = (float(error[k, t]), k)
@@ -502,6 +507,18 @@ def find(image):
     return max(found, key=lambda f: f["total"], default=None)
 
 
+def gifted(image, grid, cell):
+    """The inside wall of a gifted bee's cell is pure yellow. A normal one is dark gold, and yellow faces contain blue."""
+    x, y, wide, tall = grid.spot(cell)
+    v, u = np.mgrid[int(y - .5 * tall):int(y + .5 * tall) + 1, int(x - .7 * wide):int(x + .7 * wide) + 1]
+    seen = (v >= 0) & (u >= 0) & (v < image.shape[0]) & (u < image.shape[1])
+    b, g, r = (image[np.clip(v, 0, image.shape[0] - 1), np.clip(u, 0, image.shape[1] - 1), k].astype(int) for k in range(3))
+    u, v = (u - x) / wide, (v - y) / tall
+    inside = seen & (np.abs(v) < .4) & (np.abs(u * 1.5 + v) < .8) & (np.abs(u * 1.5 - v) < .8)
+    pure = (r > 140) & (b * 40 < r) & (np.abs(g - r) * 25 < r)
+    return bool((pure & inside).sum() > .005 * max(inside.sum(), 1))
+
+
 def corners(size):
     """The cells to click on a screenshot: bottom left, bottom right, top right, top left."""
     return [(1, 1), (5, 1), (5, max(size // 5, 1)), (1, max((size + 4) // 5, 1))]
@@ -562,7 +579,8 @@ def read(image, grid, size, learned=()):
         move = lambda c, r: middle
     for cell, (x, y, wide, tall) in spots.items():
         dx, dy = move(*cell)
-        yield cell, eyes.look(image, x + dx * wide, y + dy * tall, wide, tall)
+        found = eyes.look(image, x + dx * wide, y + dy * tall, wide, tall)
+        yield cell, {**found, "gifted": gifted(image, grid, cell)}
 
 
 def pack(picture):

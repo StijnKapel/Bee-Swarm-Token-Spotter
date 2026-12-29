@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
 import hive as engine
+from hive_steps import Follow, draw_step
 from window import (AQUA, DEEP, EDGE, FOAM, HONEY, INK, MIST, POOL, POOL_UP, Board, coin, font, pill,
                     shape, star, words)
 
@@ -95,10 +96,13 @@ def wrap(text, size, bold, width):
 
 
 class HivePage(Board):
-    def __init__(self, root, on_page, capture, hide):
-        """capture() gives a picture of the screen without our own windows; hide(window) keeps one out of it."""
+    def __init__(self, root, on_page, capture, hide, glass=None):
+        """capture() gives a picture of the screen without our own windows; hide(window) keeps one out of it;
+        glass() makes a see-through window over the game: (window, canvas)."""
         super().__init__(root, WIDTH, HEIGHT)
-        self.capture, self.hide = capture, hide
+        self.capture, self.hide, self.glass = capture, hide, glass
+        self.follow = self.over_game = self.drawn = self.told = None      # while the steps are shown on the hive in the game
+        self.number = 0
         self.state = engine.load()
         self.goal, self.downsides, self.want, self.alone = "Everything", False, None, True
         self.view, self.back, self.show, self.cell = "plan", "plan", "now", None
@@ -225,8 +229,10 @@ class HivePage(Board):
         self.draw_hive()
 
     def mark(self, cells=()):
-        """Point out cells on the hive while the mouse is on a swap."""
+        """Point out cells on the hive while the mouse is on a swap; otherwise the ones of the step to do now."""
         self.c.delete("mark")
+        if not cells and self.view == "swaps" and self.show == "now" and self.current():
+            cells = self.current()["cells"]
         for cell in cells:
             x, y = self.places[cell]
             w, h = self.wide, self.wide * .866
@@ -237,6 +243,7 @@ class HivePage(Board):
     # --- changing the hive
     def changed(self):
         """The hive is different: the plan no longer fits."""
+        self.stop_showing()
         self.result, self.fresh, self.show = None, False, "now"
         engine.save(self.state)
         self.refresh()
@@ -340,7 +347,7 @@ class HivePage(Board):
         for key, name in VIEWS.items():
             on = key == self.view
             if key == "swaps" and self.result:
-                name += f"  {sum(map(len, self.result['groups'])) + len(self.result['steps'])}"
+                name += f"  {len(self.result['todo']) - self.result['done']}"
             image = words(name, z(15), FOAM if on else MIST, True)
             self.keep.append(ImageTk.PhotoImage(image, master=self.root))
             c.create_image(x, z(137), image=self.keep[-1], anchor="nw", tags=("top", f"view_{key}"))
@@ -350,6 +357,7 @@ class HivePage(Board):
             self.press(c, f"view_{key}", lambda k=key: self.open(k))
             x += image.width + z(24)
         self.draw_hive()
+        self.mark()
         self.fill_sheet()
 
     def big_button(self):
@@ -387,12 +395,15 @@ class HivePage(Board):
 
     def open(self, view):
         self.view, self.cell = view, None
+        if view == "swaps":
+            self.show = "now"
         self.refresh()
 
     # --- making the plan
     def optimize(self):
         if self.busy:
             return
+        self.stop_showing()
         self.busy = True
         self.note = ""
         wish = dict(hive=dict(self.state["hive"]), size=self.state["size"], goal=self.goal, downsides=self.downsides,
@@ -435,7 +446,9 @@ class HivePage(Board):
         elif "misfit" in answer:
             self.note = f"{engine.COMBOS[self.want]['name']} does not fit in a hive with {self.state['size']} slots."
         else:
-            self.result, self.show = answer, "best"
+            self.result, self.show = {**answer, "todo": self.steps(answer), "done": 0}, "best"
+            if self.view == "swaps":
+                self.show = "now"
             n, swaps = len(answer["chosen"]), sum(map(len, answer["groups"]))
             self.note = (("" if n == 1 else f"{n} combos at the same time, ")
                          + ("No swaps needed." if not swaps and n == 1 else "no swaps needed." if not swaps else f"{swaps} swap{'' if swaps == 1 else 's'}."))
@@ -455,12 +468,100 @@ class HivePage(Board):
         else:
             self.fill_sheet(stay=True)
 
-    def finished(self):
-        """All steps done: this is the hive now."""
-        self.state["hive"].update(self.result["end"])
-        self.want, self.note, self.view = None, "Your hive is up to date.", "plan"
-        self.pictures = {}
-        self.changed()
+    # --- the swaps, one at a time
+    @staticmethod
+    def steps(plan):
+        """All steps in order: which cells, what is in them before and after, and what to do."""
+        names = lambda *bees: [engine.label(b).replace(" ★", " (gifted)") for b in bees]
+        todo = []
+        for cell, old, new in plan["steps"]:
+            what = f"Make {old[0]} gifted" if old[0] == new[0] else "Replace {} with {}".format(*names(old, new))
+            todo.append({"cells": (cell,), "before": {cell: old}, "after": {cell: new}, "what": what,
+                         "where": engine.where(cell), "combo": None})
+        for x, group in enumerate(plan["groups"]):
+            for a, b, one, two in group:
+                todo.append({"cells": (a, b), "before": {a: one, b: two}, "after": {a: two, b: one}, "combo": x,
+                             "what": "Swap {} with {}".format(*names(one, two)),
+                             "where": f"{engine.where(a)}  and  {engine.where(b)}"})
+        return todo
+
+    def current(self):
+        r = self.result
+        return r["todo"][r["done"]] if r and r["done"] < len(r["todo"]) else None
+
+    def step(self, forward=True):
+        """A step is done, or was not after all: the hive in the app changes along."""
+        r = self.result
+        if not r or (not self.current() if forward else not r["done"]):
+            return
+        if not forward:
+            r["done"] -= 1
+        self.state["hive"].update(self.current()["after" if forward else "before"])
+        if forward:
+            r["done"] += 1
+        self.pictures, self.before, self.show = {}, None, "now"  # the pictures of the bees no longer belong to their cells
+        engine.save(self.state)
+        if self.current():
+            self.note = f"Step {r['done']} of {len(r['todo'])} done." if r["done"] else ""
+            self.tell()
+            self.refresh()
+        else:
+            self.stop_showing()
+            self.want, self.note = None, "All steps done. Your hive is up to date."
+            self.view = "plan" if self.view == "swaps" else self.view
+            self.changed()
+
+    def tell(self):
+        """Let the follower know what to look for."""
+        if self.follow:
+            now = self.current()
+            self.follow.hive, self.follow.size = dict(self.state["hive"]), self.state["size"]
+            self.number += 1                                     # a new number every time, also after going back
+            self.follow.step = (self.number, now["cells"], now["after"])
+
+    def start_showing(self):
+        """Point out the steps on the hive in the game."""
+        if self.follow or not self.current() or not self.glass:
+            return
+        self.follow = Follow(self.capture, self.state["learned"])
+        self.tell()
+        self.over_game, self.drawn, self.told = self.glass(), None, None
+        self.follow.start()
+        self.watch()
+        self.fill_sheet()
+
+    def stop_showing(self):
+        if self.follow:
+            self.follow.stop()
+            self.over_game[0].destroy()
+            self.follow = self.over_game = None
+
+    def watch(self):
+        """Draws what the follower sees, and goes to the next step when it saw that this one is done."""
+        f, now = self.follow, self.current()
+        if not f:
+            return
+        if not now:
+            self.stop_showing()
+            return
+        if f.ready == self.number:
+            self.step()
+            f, now = self.follow, self.current()
+            if not f:
+                return
+        grid, r = f.grid, self.result
+        state = (id(grid), self.number) if grid else None
+        if state != self.drawn:
+            self.drawn = state
+            if grid:
+                draw_step(self.over_game[1], grid, now["cells"], now["what"], f"Step {r['done'] + 1} of {len(r['todo'])}", self.scale)
+            else:
+                self.over_game[1].delete("all")
+        if f.doing != self.told:
+            self.told = f.doing
+            if self.view == "swaps":
+                self.fill_sheet(stay=True)
+        self.root.after(100, self.watch)
 
     # --- the sheet under the tabs
     def fill_sheet(self, stay=False):
@@ -582,30 +683,43 @@ class HivePage(Board):
         if not r:
             self.line("Click Optimize first. The swaps appear here, step by step.", 14, FOAM)
             return
-        nr = 0
-        if r["steps"]:
-            self.line("First replace these bees", 15, FOAM, True, 6)
-            for cell, old, new in r["steps"]:
-                nr += 1
-                text = (f"Make {old[0]} gifted" if old[0] == new[0] else
-                        f"Replace {engine.label(old)} with {engine.label(new)}")
-                self.card([(text.replace(" ★", " (gifted)"), 14, FOAM, True), (engine.where(cell), 12, MIST, False)],
-                          CORAL, (), nr, [cell])
-        if not nr and not any(r["groups"]):
+        now, many = self.current(), len(r["todo"])
+        if not now:
             self.line("Everything is already in place. Nothing to swap.", 14, FOAM)
             return
-        for x, steps in enumerate(r["groups"]):
-            if not steps:
-                continue
+        if self.glass:
+            if not self.follow:
+                self.card([("See the steps on your hive in the game", 14, FOAM, True),
+                           ("The app points out the bees and goes on by itself when you swapped them.", 12, MIST, False)],
+                          AQUA, [("Show on my hive", self.start_showing)])
+            else:
+                self.card([*{"following": (("I see your hive", 14, FOAM, True),
+                                           ("Swap the bees that are pointed out. I go to the next step by myself.", 12, MIST, False)),
+                             "other": (("That hive looks different", 14, CORAL, True),
+                                       ("It does not match the hive in the app. Is it yours? Then use Read from screen first.",
+                                        12, MIST, False))}.get(self.follow.doing, (
+                                      ("Looking for your hive…", 14, FOAM, True),
+                                      ("In the game, stand in front of your hive and click View Hive.", 12, MIST, False)))],
+                          AQUA, [("Stop showing", self.end_showing)])
+        self.flow += self.z(4)
+        self.line(f"Step {r['done'] + 1} of {many}", 17, HONEY, True, 6)
+        self.card([(now["what"], 16, FOAM, True), (now["where"], 13, MIST, False)], HONEY,
+                  [("Done, next step", self.step)] + ([("Back", lambda: self.step(False))] if r["done"] else []),
+                  hover=now["cells"])
+        if r["done"] + 1 < many:
             self.flow += self.z(4)
-            self.line(f"{x + 1}. {engine.COMBOS[r['chosen'][x]]['name']}", 15, ring(x), True, 6)
-            for a, b, one, two in steps:
-                nr += 1
-                names = [engine.label(n).replace(" ★", " (gifted)") for n in (one, two)]
-                self.card([(f"Swap {names[0]} with {names[1]}", 14, FOAM, True),
-                           (f"{engine.where(a)}  and  {engine.where(b)}", 12, MIST, False)], ring(x), (), nr, [a, b])
-        self.line("Go from top to bottom. Hold the mouse on a step to see the cells. Rows count from the bottom.", 12)
-        self.card([("Done with all steps?", 14, FOAM, True)], AQUA, [("This is my hive now", self.finished)])
+            self.line("After that", 14, FOAM, True, 6)
+        for i in range(r["done"] + 1, many):
+            step = r["todo"][i]
+            combo = engine.COMBOS[r["chosen"][step["combo"]]]["name"] if step["combo"] is not None else ""
+            self.card([(step["what"], 14, FOAM, True), (step["where"], 12, MIST, False)] + (
+                [(f"for {combo}", 12, ring(step["combo"]), False)] if combo else []),
+                CORAL if step["combo"] is None else ring(step["combo"]), (), i + 1, step["cells"])
+        self.line("The hive on the left changes after every step. Rows count from the bottom.", 12)
+
+    def end_showing(self):
+        self.stop_showing()
+        self.fill_sheet(stay=True)
 
     def show_all(self):
         self.entry("search", "Search a combo, bee or effect", self.search, INNER)
@@ -653,7 +767,7 @@ class HivePage(Board):
             self.line("Click Optimize to see how many Slot Swappers you need.", 14, FOAM)
             return
         number = {k: int(engine.amount(costs[k]) or 0) for k in ("own", "price", "tickets")}
-        needed = sum(map(len, r["groups"]))
+        needed = sum(len(step["cells"]) == 2 for step in r["todo"][r["done"]:])
         price = min(max(number["price"], 5), 100)
         bill = engine.cost(needed, number["own"], price, number["tickets"], engine.amount(costs["honey"]))
         if not bill["buy"]:
@@ -758,7 +872,7 @@ class HivePage(Board):
 
 
 class Reader:
-    """Shows a screenshot with the bees that were found on it. Click = gifted. If the hive was not found by itself, the
+    """Shows a screenshot with the bees that were found on it. Click = gifted or not. If the hive was not found by itself, the
     player clicks its four corners."""
 
     STEPS = ("Click the middle of the bottom bee in the left column",
@@ -838,7 +952,7 @@ class Reader:
             if cell:
                 bee, gifted = self.hive[cell]
                 self.hive[cell] = (bee, not gifted)
-                self.names()
+                self.fill()
             return
         n = len(self.points)
         if n == 1 and x - self.points[0][0] < 60 or n == 2 and y - self.points[1][1] > 20 or (
@@ -907,7 +1021,8 @@ class Reader:
             seen = self.seen.get(cell)
             good = seen is not None and seen["error"] < 70
             name = seen["bee"] if good else self.page.state["hive"][cell][0]
-            self.hive[cell] = (name, cell in old and old[cell][1])
+            star = seen["gifted"] if good else self.page.state["hive"][cell][1]
+            self.hive[cell] = (name, old[cell][1] if cell in old else star)
             if seen is not None:
                 self.pictures[cell] = seen["picture"]
             if not good or seen["error"] > 50 or seen["lead"] < 6:
@@ -917,8 +1032,9 @@ class Reader:
             self.say(f"I see {self.size} bees, but the top of your hive is hidden",
                      "Cancel, stand in front of your hive in the game, click View Hive and read again. Or use − and +.", True)
         else:
-            self.say(f"I count {self.size} bees. Click every gifted one",
-                     "Wrong number? Use − and +. Orange names are a guess, you can change them later.", True)
+            stars = sum(star for _, star in self.hive.values())
+            self.say(f"I count {self.size} bees, {stars} of them gifted",
+                     "Star wrong or missing? Click the bee. Wrong number? Use − and +. Orange names are a guess.", True)
 
     def names(self):
         """Write the names on the picture; doubtful ones in coral."""

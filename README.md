@@ -1,6 +1,6 @@
 # Bee Swarm Token Spotter
 
-A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. It also has a **hive combo optimizer** that shows which combos fit in your hive together, and a **honey counter** that shows how much honey you make per hour. Recognition is done by small AI models that run on your own PC.
+A Windows app that draws boxes around Token Links, Baby Love, lobs and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. It also has a **hive combo optimizer** that shows which combos fit in your hive together, and a **honey counter** that shows how much honey you make per hour. Recognition is done by small AI models that run on your own PC.
 
 ![The app window](docs/window.png)
 
@@ -31,7 +31,7 @@ You need Windows 10 or 11 (64-bit). A separate graphics card helps, but is not r
 2. Start the app. It first takes a few seconds to measure how fast your PC is and adjusts itself to that.
 3. Click the big **Start** coin.
 
-Click the small coins to choose what gets a box. Drag **Strictness** to the left to find more, or to the right for fewer wrong boxes.
+Click the small coins to choose what gets a box. Looking for **Lobs** costs extra computing time, so switch that one off first if your PC is slow. Drag **Strictness** to the left to find more, or to the right for fewer wrong boxes.
 
 The boxes also show up on screenshots you take with Windows + Shift + S.
 
@@ -42,13 +42,14 @@ Click **Hive** at the top of the window.
 ![The hive page](docs/hive.png)
 
 1. In the game, stand in front of your hive and click **View Hive**, so the whole hive is in view.
-2. In the app, click **Read from screen**. It finds the hive, counts the bees and names them. Click every gifted bee, and use − and + if the count is wrong. You can also fill in the hive yourself: set the slots, click a cell to change the bee, right-click it to make it gifted.
+2. In the app, click **Read from screen**. It finds the hive, counts the bees, names them and sees which ones are gifted. Click a bee if its star is wrong, and use − and + if the count is wrong. You can also fill in the hive yourself: set the slots, click a cell to change the bee, right-click it to make it gifted.
 3. Pick a goal, such as Pollen or Bombs & lobs, and click **Optimize**.
 4. **Plan** shows the combos that fit together, **Swaps** the steps to get there and **Slot Swappers** what that costs.
+5. Under **Swaps**, click **Show on my hive**. With View Hive open in the game, the app outlines the two bees to swap and draws an arrow between them. When you have swapped them, it sees that, changes the hive in the app and goes to the next step. Click **Done, next step** if it does not notice.
 
 Under **All combos** you can search for one combo, see which bees you are missing and make a plan for just that one.
 
-The app knows 151 combos, not all of them. Reading a hive from the screen works for bees the app has seen before; it remembers the ones you correct. It can only count bees it can see, and a hive with fewer than 7 bees may not be found.
+The app knows 151 combos, not all of them. Reading a hive from the screen works for bees the app has seen before; it remembers the ones you correct. It can only count bees it can see, and a hive with fewer than 7 bees may not be found. A gifted star is missed when a combo outline covers the yellow edge inside the cell.
 
 ## Honey per hour
 
@@ -67,10 +68,11 @@ If the bar is out of sight for more than 5 minutes, that time does not count.
 ## What it recognises
 
 - Tokens: Token Link and Baby Love.
+- Lobs: the balls that some combos throw. They all get the name "Lob", whatever is in them.
 - Drops: Star Treat, Star Jelly, Glue, Gumdrops, Diamond Egg, Slot Swapper, Enzymes, Oil, Glitter, Red Extract, Blue Extract and Stinger.
 - About forty other drops, such as Treat, Royal Jelly and Ticket.
 
-The app makes mistakes. Haste looks like Token Link when seen at an angle, and most rare drops were learned from drawn coins and have hardly been tested on real ones.
+The app makes mistakes. A white seed or a gumdrop sometimes gets a lob box. Haste looks like Token Link when seen at an angle, and most rare drops were learned from drawn coins and have hardly been tested on real ones.
 
 ## Read more
 

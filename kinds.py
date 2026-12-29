@@ -3,11 +3,12 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
-HONEY, PINK, CORAL, AQUA, LILAC = "#ffc53d", "#ff9ad5", "#ff6b4a", "#8ff0f2", "#cdb4ff"
+HONEY, PINK, CORAL, AQUA, LILAC, LIME = "#ffc53d", "#ff9ad5", "#ff6b4a", "#8ff0f2", "#cdb4ff", "#b7f26b"
 
 KINDS = {                               # key: (name, group, colour)
     "token_link": ("Token Link", "bee", HONEY),
     "baby_love": ("Baby Love", "bee", PINK),
+    "lob": ("Lobs", "bee", LIME),
     "star_treat": ("Star Treat", "drop", CORAL),
     "star_jelly": ("Star Jelly", "drop", CORAL),
     "glue": ("Glue", "drop", CORAL),
@@ -38,7 +39,7 @@ OTHER = {                               # belong to the "Other drops" button, bu
     "swirled_wax": "Swirled Wax", "ticket": "Ticket", "tropical_drink": "Tropical Drink", "whirligig": "Whirligig",
     "white_balloon": "White Balloon"}
 CLASSES = json.loads((HERE / "drops.json").read_text())["names"]        # order used by the drop model
-LEARNED = {"token_link", "common", *CLASSES} - {"nothing"}
+LEARNED = {"token_link", "lob", "common", *CLASSES} - {"nothing"}
 FILE = HERE / "settings.json"
 
 
@@ -49,7 +50,7 @@ def label(key):
     if key in OTHER:
         return OTHER[key], LILAC, "other"
     name, _, color = KINDS[key]
-    return name, color, key
+    return "Lob" if key == "lob" else name, color, key
 
 
 def load():
