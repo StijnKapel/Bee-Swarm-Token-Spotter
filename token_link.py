@@ -1,67 +1,62 @@
-"""Token Link Finder: herkent tokens en drops met kleine AI-modellen. Klikt en beweegt nooit zelf."""
-import ctypes, json, os, threading, time, tkinter as tk
+"""Token Link Finder: recognises tokens and drops with small AI models. Never clicks or moves by itself."""
+import ctypes, os, threading, time, tkinter as tk
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2, mss, numpy as np
 
-import soorten
-import systeem
-from venster import Panel, draw_boxes
-from volgen import MAX_TOKENS, Field, Glide, Tracker, between, visible
+import kinds
+import system_check
+from window import Panel, draw_boxes
+from tracking import MAX_TOKENS, Field, Glide, Tracker, between
 
 try:
-    import onnxruntime as ort       # veel sneller dan OpenCV, en kan op de videokaart rekenen
+    import onnxruntime as ort       # much faster than OpenCV, and can use the graphics card
 except Exception:
     ort = None
 
 try:
-    import dxcam                    # snelle schermopname, alleen op Windows
+    import dxcam                    # fast screen capture, Windows only
 except Exception:
     dxcam = None
 
 try:
-    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # juiste coordinaten bij schaling
-    ctypes.windll.winmm.timeBeginPeriod(1)          # nauwkeurige wachttijden
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # correct coordinates with display scaling
+    ctypes.windll.winmm.timeBeginPeriod(1)          # precise waiting times
 except Exception:
     pass
 
 def full_speed():
-    """Windows remt programma's op de achtergrond af (het spel staat vooraan); dat hier uitzetten."""
+    """Windows slows down background programs (the game is in front); switch that off for this one."""
     try:
         k = ctypes.windll.kernel32
-        me = ctypes.c_void_p(-1)                                  # dit proces
-        state = (ctypes.c_ulong * 3)(1, 1, 0)                     # niet afknijpen
+        me = ctypes.c_void_p(-1)                                  # this process
+        state = (ctypes.c_ulong * 3)(1, 1, 0)                     # do not throttle
         k.SetProcessInformation(me, 4, ctypes.byref(state), ctypes.sizeof(state))
-        k.SetPriorityClass(me, 0x8000)                            # iets boven normaal
+        k.SetPriorityClass(me, 0x8000)                            # slightly above normal
     except Exception:
         pass
 
 
 full_speed()
 
-KEY = "#010101"     # deze kleur wordt doorzichtig
-PART = 30           # seconden per videobestand, zodat ze klein genoeg blijven om te bekijken
-RECORD_FPS = 15     # beelden per seconde in een opname
-RECORD_MAX = 180    # een opname stopt vanzelf na zoveel seconden
-HOLD = 0.3          # zo lang blijft het vak staan als het token even niet te zien is
+KEY = "#010101"     # this colour becomes transparent
 
-
-cv2.setNumThreads(max(2, (os.cpu_count() or 4) // 2))   # de helft van de processor, de rest is voor het spel
+cv2.setNumThreads(max(2, (os.cpu_count() or 4) // 2))   # half of the processor, the rest is for the game
 
 
 def grab(sct, region=None):
     shot = np.asarray(sct.grab(region or sct.monitors[1]))
-    # Echt omzetten naar 3 kanalen. Een "uitsnede" [:, :, :3] laat OpenCV het hele scherm
-    # opnieuw kopieren bij elk vakje dat gecontroleerd wordt (tientallen keren per zoekactie).
+    # Really convert to 3 channels. A view [:, :, :3] makes OpenCV copy the whole screen again
+    # for every box that is checked (dozens of times per search).
     if shot.shape[2] == 4:
         return cv2.cvtColor(shot, cv2.COLOR_BGRA2BGR)
     return np.ascontiguousarray(shot)
 
 
-MIN_SCORE = 0.50     # zekerheid van de tweede controle; met de schuif aan te passen
-MIN_FIRST = 0.10     # het eerste model mag ruim kiezen, de controle filtert
-MIN_DROP = 0.25      # hetzelfde, voor de lichtblauwe muntjes
+MIN_SCORE = 0.50     # confidence of the second check; set with the slider
+MIN_FIRST = 0.10     # the first model may choose broadly, the check filters
+MIN_DROP = 0.25      # the same, for the light blue coins
 HERE = Path(__file__).parent
 MODEL = np.fromfile(HERE / "token_model.onnx", np.uint8)
 CHECK = np.fromfile(HERE / "check_model.onnx", np.uint8)
@@ -69,26 +64,26 @@ DROPS = np.fromfile(HERE / "drop_model.onnx", np.uint8)
 LOCAL = threading.local()
 
 
-TIMING = {"ms": 0.0, "eerste": 0.0, "controle": 0.0, "vakken": 0, "op": "processor"}
+TIMING = {"ms": 0.0, "first": 0.0, "check": 0.0, "spots": 0, "on": "processor"}
 BEST, PICKING = [], threading.Lock()
-THREADS = max(2, (os.cpu_count() or 4) // 2)      # voor zoeken op de processor
+THREADS = max(2, (os.cpu_count() or 4) // 2)      # for searching on the processor
 
 
 def session(data, device=-1, threads=0):
-    """device -1 is de processor, 0 en hoger een videokaart."""
+    """device -1 is the processor, 0 and up a graphics card."""
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads or max(2, (os.cpu_count() or 4) // 4)
     providers = ["CPUExecutionProvider"]
     if device >= 0:
-        options.enable_mem_pattern = False          # nodig voor DirectML
+        options.enable_mem_pattern = False          # needed for DirectML
         providers.insert(0, ("DmlExecutionProvider", {"device_id": device}))
     return ort.InferenceSession(data.tobytes(), options, providers=providers)
 
 
 def best_device():
-    """Meet eenmalig wat het snelst zoekt: de processor of een van de videokaarten.
+    """Measure once what searches fastest: the processor or one of the graphics cards.
 
-    Nodig omdat Windows een programma op de achtergrond op de ingebouwde (trage) grafische chip kan zetten.
+    Needed because Windows can put a background program on the (slow) built-in graphics chip.
     """
     global THREADS
     if not ort:
@@ -104,7 +99,7 @@ def best_device():
                     net = session(MODEL, device, threads)
                     if device >= 0 and net.get_providers()[0] != "DmlExecutionProvider":
                         continue
-                    net.run(None, {"x": blob})                  # opstarten telt niet mee
+                    net.run(None, {"x": blob})                  # startup does not count
                     start = time.perf_counter()
                     for _ in range(3):
                         net.run(None, {"x": blob})
@@ -113,22 +108,22 @@ def best_device():
                     pass
             quickest = min(found, default=(0, -1, THREADS))
             BEST.append(quickest[1])
-            # op de processor: niet meer kernen bezet houden dan echt helpt
+            # on the processor: do not occupy more cores than actually helps
             enough = [f[2] for f in found if f[1] < 0 and f[0] <= 1.25 * min(q[0] for q in found if q[1] < 0)]
             THREADS = min(enough, default=THREADS)
-            TIMING["op"] = f"videokaart {BEST[0]}" if BEST[0] >= 0 else "processor"
+            TIMING["on"] = f"graphics card {BEST[0]}" if BEST[0] >= 0 else "processor"
     return BEST[0]
 
 
 def run(name, blob, big=False):
-    """Draait een van de drie modellen. Elke thread krijgt zijn eigen kopie."""
+    """Runs one of the three models. Every thread gets its own copy."""
     if not hasattr(LOCAL, "nets"):
         LOCAL.nets = {}
     key = (name, big)
-    data = {"zoek": MODEL, "controle": CHECK, "soort": DROPS}[name]
+    data = {"search": MODEL, "check": CHECK, "kind": DROPS}[name]
     if ort:
         if key not in LOCAL.nets:
-            if big:                                 # het hele scherm: op het snelste apparaat
+            if big:                                 # the whole screen: on the fastest device
                 LOCAL.nets[key] = session(data, best_device(), THREADS)
             else:
                 LOCAL.nets[key] = session(data)
@@ -136,18 +131,18 @@ def run(name, blob, big=False):
     if key not in LOCAL.nets:
         LOCAL.nets[key] = cv2.dnn.readNetFromONNX(data)
     net = LOCAL.nets[key]
-    if name == "zoek":
+    if name == "search":
         net.setInput(blob)
         return net.forward()
     out = []
-    for one in blob:                                # OpenCV: een voor een
+    for one in blob:                                # OpenCV: one by one
         net.setInput(one[None])
         out.append(net.forward().copy())
     return np.concatenate(out)
 
 
 def cuts(img, spots):
-    """Uitsneden van 64x64 op volle scherpte rond elke plek (x, y, breedte, hoogte, ...)."""
+    """64x64 crops at full sharpness around every spot (x, y, width, height, ...)."""
     out = []
     for x, y, w, h, *_ in spots:
         side = max(w, h) / 1.1 * 1.4
@@ -157,40 +152,40 @@ def cuts(img, spots):
 
 
 def check_many(img, spots):
-    """Tweede blik op elke plek (x, y, w, h, groep): (zekerheid, kans per soort of None)."""
+    """Second look at every spot (x, y, w, h, group): (confidence, chance per kind or None)."""
     out = [None] * len(spots)
     links = [i for i, s in enumerate(spots) if s[4] == "link"]
     drops = [i for i, s in enumerate(spots) if s[4] == "drop"]
     if links:
-        for i, score in zip(links, run("controle", cuts(img, [spots[i] for i in links]))[:, 0]):
+        for i, score in zip(links, run("check", cuts(img, [spots[i] for i in links]))[:, 0]):
             out[i] = (float(score), None)
     if drops:
-        for i, chances in zip(drops, run("soort", cuts(img, [spots[i] for i in drops]))):
+        for i, chances in zip(drops, run("kind", cuts(img, [spots[i] for i in drops]))):
             out[i] = (1.0 - float(chances[0]), chances)
     return out
 
 
 def candidates(img, min_link, min_drop=9.0, limit=30):
-    """Eerste model: alle plekken die op een Token Link of op een drop lijken: (score, x, y, w, h, groep)."""
+    """First model: every spot that looks like a Token Link or a drop: (score, x, y, w, h, group)."""
     H, W = img.shape[:2]
     left, top, scale = 0, 0, 0.5
-    if H > 600:                                         # menu's van het spel overslaan
+    if H > 600:                                         # skip the menus of the game
         left, top = int(0.11 * W) // 8 * 8, int(0.08 * H) // 8 * 8
         img = img[top:int(0.86 * H), left:]
-        scale = 720 / H                                 # elk scherm even groot maken: het model leerde op 1440p
+        scale = 720 / H                                 # make every screen the same size: the model was trained on 1440p
     small = cv2.resize(img, (int(img.shape[1] * scale), int(img.shape[0] * scale)), interpolation=cv2.INTER_AREA)
     h, w = small.shape[:2]
     small = cv2.copyMakeBorder(small, 0, -h % 4, 0, -w % 4, cv2.BORDER_REFLECT)
-    big = small.shape[0] * small.shape[1] > 400_000      # alleen het hele scherm naar de videokaart
+    big = small.shape[0] * small.shape[1] > 400_000      # only the whole screen goes to the graphics card
     blob = cv2.dnn.blobFromImage(small, 1 / 255)
     try:
-        out = run("zoek", blob, big)[0]
+        out = run("search", blob, big)[0]
     except Exception:
         if not (big and ort and BEST and BEST[0] >= 0):
             raise
-        BEST[0], TIMING["op"] = -1, "processor"          # videokaart werkt niet: verder zonder
-        LOCAL.nets.pop(("zoek", True), None)
-        out = run("zoek", blob, big)[0]
+        BEST[0], TIMING["on"] = -1, "processor"          # graphics card does not work: go on without it
+        LOCAL.nets.pop(("search", True), None)
+        out = run("search", blob, big)[0]
     best = []
     for group, first, least in (("link", 0, min_link), ("drop", 3, min_drop)):
         heat = out[first]
@@ -198,7 +193,7 @@ def candidates(img, min_link, min_drop=9.0, limit=30):
         hits = []
         for y, x in zip(*np.nonzero(peaks)):
             bw, bh = np.exp(np.clip(out[first + 1:first + 3, y, x], -3, 2)) * 32 / scale
-            dx, dy = between(heat[y], x), between(heat[:, x], y)     # fijner dan het raster van 8 pixels
+            dx, dy = between(heat[y], x), between(heat[:, x], y)     # finer than the 8 pixel grid
             cx, cy = ((x + dx) * 4 + 1.5) / scale + left, ((y + dy) * 4 + 1.5) / scale + top
             hits.append((float(heat[y, x]), float(cx), float(cy), float(bw) * 1.1, float(bh) * 1.1, group))
         kept = []
@@ -210,9 +205,9 @@ def candidates(img, min_link, min_drop=9.0, limit=30):
 
 
 def find_tokens(img, min_score=None, wanted=None):
-    """Geeft (score, x, y, breedte, hoogte, groep, kans per soort) van alles wat gevonden is."""
+    """Returns (score, x, y, width, height, group, chance per kind) for everything that was found."""
     min_score = MIN_SCORE if min_score is None else min_score
-    wanted = soorten.LEARNED if wanted is None else wanted
+    wanted = kinds.LEARNED if wanted is None else wanted
     began = time.perf_counter()
     found = candidates(img, MIN_FIRST if "token_link" in wanted else 9.0,
                        MIN_DROP if set(wanted) - {"token_link"} else 9.0)
@@ -221,19 +216,19 @@ def find_tokens(img, min_score=None, wanted=None):
             if score >= min_score]
     if img.shape[0] > 600:
         ended = time.perf_counter()
-        TIMING.update(ms=(ended - began) * 1000, eerste=(looked - began) * 1000,
-                      controle=(ended - looked) * 1000, vakken=len(found))
+        TIMING.update(ms=(ended - began) * 1000, first=(looked - began) * 1000,
+                      check=(ended - looked) * 1000, spots=len(found))
     return sorted(hits, key=lambda f: -f[0])[:2 * MAX_TOKENS]
 
 
 class Camera:
-    """Schermopname: dxcam (rechtstreeks van de videokaart, veel sneller) of anders mss."""
+    """Screen capture: dxcam (straight from the graphics card, much faster) or else mss."""
     fast = None
 
     def __enter__(self):
         self.sct = mss.mss()
         screen = self.sct.monitors[1]
-        self.name, self.last = "gewone", None
+        self.name, self.last = "normal", None
         if dxcam:
             try:
                 Camera.fast = Camera.fast or dxcam.create(output_color="BGR")
@@ -242,10 +237,10 @@ class Camera:
                     test = self.fast.grab()
                     if test is not None:
                         break
-                # alleen gebruiken als het echt hetzelfde beeld geeft (goede scherm, goede kleuren)
+                # only use it if it really gives the same picture (right screen, right colours)
                 if test is not None and test.shape == (screen["height"], screen["width"], 3) \
                         and np.abs(test[::16, ::16].astype(int) - normal[::16, ::16]).mean() < 40:
-                    self.name, self.last = "snelle", test
+                    self.name, self.last = "fast", test
             except Exception:
                 pass
         return self
@@ -254,24 +249,24 @@ class Camera:
         self.sct.close()
 
     def grab(self):
-        if self.name == "snelle":
+        if self.name == "fast":
             try:
                 frame = self.fast.grab()
                 if frame is not None:
                     self.last = frame
-                return self.last                                 # niets nieuws op het scherm
+                return self.last                                 # nothing new on the screen
             except Exception:
-                self.name = "gewone"
+                self.name = "normal"
         return grab(self.sct)
 
 
 def same(a, b):
-    """Gaan twee treffers over hetzelfde token?"""
+    """Are two hits about the same token?"""
     return np.hypot(a[1] - b[1], a[2] - b[2]) < 0.6 * max(a[3], a[4], b[3], b[4])
 
 
 def window_flags(win, clickthrough=False, hidden=True):
-    """Windows: venster wel of niet meenemen in schermopnames, optioneel klik-doorheen."""
+    """Windows: include the window in screen captures or not, optionally click-through."""
     try:
         u = ctypes.windll.user32
         win.update_idletasks()
@@ -287,24 +282,21 @@ class App:
     def __init__(self, root):
         self.root = root
         self.running, self.generation = False, 0
-        self.settings, self.checking = systeem.Settings(), "start"
-        self.f8, self.saved, self.shooting = False, 0, False
+        self.settings, self.checking = system_check.Settings(), "start"
         self.fps, self.snapshot, self.shown = 0.0, (None, []), []
         self.glide = Glide()
         self.held = []
-        self.camera, self.panel_at = "gewone", 0.0
+        self.camera, self.panel_at = "normal", 0.0
         self.scans = 0.0
-        self.recorder, self.record_stop, self.record_start = None, threading.Event(), 0.0
-        self.f7 = self.f9 = False
-        self.frozen, self.in_view = False, False     # stilgezet; zichtbaar voor schermopnames
-        self.snip_until = 0.0                        # tot dan zichtbaar vanwege Windows + Shift + S
+        self.frozen = False                          # boxes on hold and visible for screenshots
+        self.snip_until = 0.0                        # visible until then because of Windows + Shift + S
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.title("Token Link Finder")
         root.attributes("-topmost", True)
-        self.wanted, score = soorten.load()
+        self.wanted, score = kinds.load()
         self.set_score(score)
-        self.panel = Panel(root, score, self.wanted, on_start=self.toggle, on_record=self.record,
-                           on_save=self.save_shot, on_view=self.toggle_view, on_score=self.set_score, on_kinds=self.set_kinds)
+        self.panel = Panel(root, score, self.wanted, on_start=self.toggle,
+                           on_score=self.set_score, on_kinds=self.set_kinds)
 
         self.overlay = tk.Toplevel(root)
         with mss.mss() as sct:
@@ -321,15 +313,15 @@ class App:
         self.draw()
 
     def check_system(self):
-        """Eenmalig bij het opstarten; tot die tijd kan er niet gestart worden."""
+        """Once at startup; until it is done the search cannot be started."""
         def say(what):
             self.checking = what
 
         try:
-            self.settings, report = systeem.check(Camera, Field, best_device, find_tokens, say)
+            self.settings, report = system_check.check(Camera, Field, best_device, find_tokens, say)
             print(report, flush=True)
         except Exception as error:
-            print("systeemcheck mislukt, standaardinstellingen:", error, flush=True)
+            print("system check failed, using default settings:", error, flush=True)
         self.checking = ""
 
     def set_score(self, value):
@@ -338,11 +330,11 @@ class App:
 
     def set_kinds(self, wanted):
         self.wanted = wanted
-        soorten.save(self.wanted, MIN_SCORE)
+        kinds.save(self.wanted, MIN_SCORE)
 
     def stop(self):
         self.running, self.held = False, []
-        self.generation += 1  # oude zoekthread stopt vanzelf
+        self.generation += 1  # the old search thread stops by itself
         self.glide = Glide()
         self.snapshot = (None, [])
 
@@ -357,12 +349,12 @@ class App:
         threading.Thread(target=self.detect, args=(self.generation,), daemon=True).start()
 
     def detect(self, generation):
-        tracker = Tracker(check_many, soorten.CLASSES)
+        tracker = Tracker(check_many, kinds.CLASSES)
         pending, last_scan, next_tick, last_new = None, 0.0, time.perf_counter(), 0.0
         with Camera() as camera, ThreadPoolExecutor(1) as background:
             self.camera = camera.name
             while generation == self.generation:
-                if self.frozen:                                  # anders ziet de app zijn eigen vakjes
+                if self.frozen:                                  # otherwise the app sees its own boxes
                     time.sleep(0.01)
                     continue
                 began = time.perf_counter()
@@ -370,7 +362,7 @@ class App:
                 found = None
                 if pending is not None and pending.done():
                     found, pending = pending.result(), None
-                # lage grens voor muntjes die we al volgen; nieuwe moeten boven de strengheid komen
+                # low limit for coins we already follow; new ones have to beat the strictness
                 tracker.step(frame, began, found, MIN_SCORE)
                 if pending is None and began - last_scan >= 0.9 * self.settings.pause(TIMING["ms"]):
                     self.scans = 0.8 * self.scans + 0.2 / max(began - last_scan, 1e-3)
@@ -380,7 +372,7 @@ class App:
                 if generation != self.generation:
                     break
                 self.snapshot = tracker.snapshot()
-                if tracker.field.repeat:                         # het spel had nog geen nieuw beeld: zo weer kijken
+                if tracker.field.repeat:                         # the game had no new frame yet: look again shortly
                     time.sleep(0.003)
                     continue
                 next_tick = max(next_tick + 1 / self.settings.rate, time.perf_counter())
@@ -388,155 +380,57 @@ class App:
                 self.fps = 0.9 * self.fps + 0.1 / max(time.perf_counter() - last_new, 1e-3)
                 last_new = time.perf_counter()
 
-    @property
-    def targets(self):
-        """De vakjes van dit moment: (nummer, x, y, breedte, hoogte, soort), alleen wat aan staat."""
-        return [t for t in visible(self.snapshot, time.perf_counter()) if soorten.label(t[5])[2] in self.wanted]
-
-    def record(self):
-        """Start of stopt een opname van het spel (zonder de vakjes)."""
-        if self.recorder and self.recorder.is_alive():
-            self.record_stop.set()
-            return
-        self.record_stop = threading.Event()
-        self.record_start = time.perf_counter()
-        self.recorder = threading.Thread(target=self.film, args=(self.record_stop,), daemon=True)
-        self.recorder.start()
-
-    def film(self, stop):
-        """Video in opnames/, met per beeld in een .json wat de app op dat moment aanwees."""
-        folder = Path(__file__).with_name("opnames")
-        folder.mkdir(exist_ok=True)
-        name = folder / time.strftime("opname_%Y%m%d_%H%M%S")
-        log, part = [], 0
-        with mss.mss() as sct:
-            screen = sct.monitors[1]
-            def writer(number):
-                return cv2.VideoWriter(f"{name}_{number}.mp4", cv2.VideoWriter_fourcc(*"mp4v"), RECORD_FPS,
-                                       (screen["width"], screen["height"]))
-
-            video = writer(part)
-            if not video.isOpened():
-                return
-            start = next_tick = time.perf_counter()
-            try:
-                while not stop.is_set() and time.perf_counter() - start < RECORD_MAX:
-                    now = time.perf_counter() - start
-                    if int(now // PART) != part:
-                        video.release()
-                        part = int(now // PART)
-                        video = writer(part)
-                    video.write(np.ascontiguousarray(grab(sct)))
-                    log.append({"t": round(now, 3), "vakjes": [[*(round(float(v)) for v in t[1:5]), t[5]] for t in self.targets],
-                                "beelden": round(self.fps), "zoekacties": round(self.scans),
-                                "strengheid": MIN_SCORE,
-                                "deel": part, "zoek_ms": round(TIMING["ms"]), "op": TIMING["op"],
-                                "eerste_ms": round(TIMING["eerste"]), "controle_ms": round(TIMING["controle"]),
-                                "vakken": TIMING["vakken"]})
-                    next_tick = max(next_tick + 1 / RECORD_FPS, time.perf_counter())
-                    time.sleep(max(0.0, next_tick - time.perf_counter()))
-            finally:
-                video.release()
-                info = {"aan": self.running, "kernen": os.cpu_count(), "beelden": log}
-                Path(f"{name}.json").write_text(json.dumps(info))
-
     def close(self):
-        soorten.save(self.wanted, MIN_SCORE)
-        self.record_stop.set()                    # eerst de video netjes afsluiten
-        if self.recorder:
-            self.recorder.join(3)
+        kinds.save(self.wanted, MIN_SCORE)
         self.root.destroy()
 
     def show_in_captures(self, on):
-        """Eigen vensters wel of niet zichtbaar voor schermopnames. Zichtbaar kan alleen als het zoeken stilstaat."""
+        """Our own windows visible in screen captures or not. Visible only works while searching is on hold."""
         self.frozen = on
         window_flags(self.root, hidden=not on)
         window_flags(self.overlay, clickthrough=True, hidden=not on)
 
-    def toggle_view(self):
-        """F7: vakjes stilzetten en zichtbaar maken, zodat elk programma er een screenshot van kan maken."""
-        self.in_view, self.snip_until = not self.in_view, 0.0
-        self.show_in_captures(self.in_view)
-
-    def save_shot(self):
-        """Foto: het spel met venster en vakjes in schermfotos/, en het schone beeld in debug/ om van te leren."""
-        if self.shooting:
-            return
-        self.shooting = True
-        if not self.in_view:
-            with mss.mss() as sct:
-                self.store("debug", f"{int(time.time())}_schoon", grab(sct))
-            self.show_in_captures(True)
-        self.root.after(150, self.finish_shot)                   # Windows heeft even nodig om ze te laten zien
-
-    def finish_shot(self):
-        try:
-            with mss.mss() as sct:
-                self.store("schermfotos", time.strftime("foto_%Y%m%d_%H%M%S"), grab(sct))
-            self.saved += 1
-        finally:
-            if not self.in_view and not self.snip_until:
-                self.show_in_captures(False)
-            self.shooting = False
-
-    @staticmethod
-    def store(folder, name, image):
-        folder = HERE / folder
-        folder.mkdir(exist_ok=True)
-        cv2.imencode(".png", image)[1].tofile(folder / f"{name}.png")
-
     def watch_snip(self, left, right, shift):
-        """Windows + Shift ingedrukt: alvast zichtbaar worden, zodat de vakjes er bij de S al op staan."""
+        """Windows + Shift held down: become visible early, so the boxes are there by the time S is pressed."""
         now = time.perf_counter()
         if (left or right) and shift:
-            if not self.snip_until and not self.in_view:
+            if not self.snip_until:
                 self.show_in_captures(True)
             self.snip_until = now + 2.0
         elif self.snip_until and now > self.snip_until:
             self.snip_until = 0.0
-            if not self.in_view and not self.shooting:
-                self.show_in_captures(False)
+            self.show_in_captures(False)
 
     def keys(self):
-        """F7, F8 en F9 werken ook als het spel vooraan staat."""
+        """Also works while the game is in front."""
         try:
-            f7, f8, f9 = (bool(ctypes.windll.user32.GetAsyncKeyState(k) & 0x8000) for k in (0x76, 0x77, 0x78))
+            self.watch_snip(*(bool(ctypes.windll.user32.GetAsyncKeyState(k) & 0x8000) for k in (0x5B, 0x5C, 0x10)))
         except Exception:
-            return
-        self.watch_snip(*(bool(ctypes.windll.user32.GetAsyncKeyState(k) & 0x8000) for k in (0x5B, 0x5C, 0x10)))
-        if f7 and not self.f7:
-            self.toggle_view()
-        if f8 and not self.f8:
-            self.save_shot()
-        if f9 and not self.f9:
-            self.record()
-        self.f7, self.f8, self.f9 = f7, f8, f9
+            pass
 
     def draw(self):
         self.keys()
         if not self.frozen:
             self.held = [t for t in self.glide.move(self.snapshot, time.perf_counter())
-                         if soorten.label(t[5])[2] in self.wanted]
+                         if kinds.label(t[5])[2] in self.wanted]
         shown = [(t[0], *(round(float(v)) for v in t[1:5]), t[5]) for t in self.held]
         if shown != self.shown:
             self.shown = shown
             draw_boxes(self.canvas, shown)
         now = time.perf_counter()
-        if now - self.panel_at > 0.2:                            # het venster zelf hoeft niet zo vaak
+        if now - self.panel_at > 0.2:                            # the window itself does not need to update that often
             self.panel_at = now
-            recording = bool(self.recorder and self.recorder.is_alive())
-            where = "de videokaart" if BEST and BEST[0] >= 0 else "de processor"
-            facts = "" if self.checking else (f"Systeemcheck: {self.settings.name}\n"
-                                              f"zoekt tot {self.settings.scan_rate:.0f} keer per seconde\nop {where}")
+            where = "the graphics card" if BEST and BEST[0] >= 0 else "the processor"
+            facts = "" if self.checking else (f"System check: {self.settings.name}\n"
+                                              f"searches up to {self.settings.scan_rate:.0f} times per second\non {where}")
             if self.running:
-                facts = (f"{self.fps:.0f} beelden/s   {self.scans:.0f} zoekacties/s\n"
-                         f"{TIMING['op']}, {TIMING['ms']:.0f} ms\n{self.camera} opname")
+                facts = (f"{self.fps:.0f} frames/s   {self.scans:.0f} searches/s\n"
+                         f"{TIMING['on']}, {TIMING['ms']:.0f} ms\n{self.camera} capture")
             seen = {}
             for t in shown:
-                name = soorten.label(t[5])[2]
+                name = kinds.label(t[5])[2]
                 seen[name] = seen.get(name, 0) + 1
-            self.panel.update(self.running, int(now - self.record_start) if recording else None,
-                              seen, self.saved, facts, self.checking, self.in_view)
+            self.panel.update(self.running, seen, facts, self.checking)
         self.root.after(8, self.draw)
 
 

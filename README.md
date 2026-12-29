@@ -1,54 +1,48 @@
 # Token Link Finder
 
-Een Windows-app die vakjes tekent om Token Links, Baby Love en drops in **Bee Swarm Simulator** (Roblox), zodat je ze sneller ziet. De herkenning gebeurt met kleine AI-modellen die op je eigen pc draaien.
+A Windows app that draws boxes around Token Links, Baby Love and drops in **Bee Swarm Simulator** (Roblox), so you spot them faster. Recognition is done by small AI models that run on your own PC.
 
-![Het venster van de app](docs/venster.png)
+![The app window](docs/window.png)
 
-De app kijkt alleen naar je scherm. Hij klikt en beweegt niets, en verstuurt geen gegevens.
+The app only looks at your screen. It never clicks or moves anything, and it does not send any data.
 
-## Installeren
+## Install
 
-**Zonder Python.** Download `Token_Link_Finder.zip` bij Releases, pak hem helemaal uit en dubbelklik op `Token Link Finder.bat`. Windows kan melden dat het de app niet kent, omdat hij geen handtekening van een bedrijf heeft.
+**Without Python.** Download `Token_Link_Finder_Windows.zip` from Releases, extract all of it and double-click `Token Link Finder.bat`. Windows may say it does not recognise the app, because it is not signed by a company.
 
-**Met Python (3.10 of nieuwer).** Download deze code en dubbelklik op `start_token_link.bat`. Die installeert de benodigde pakketten en start de app. Zelf installeren kan ook:
+**With Python (3.10 or newer).** Download this code and double-click `start_token_link.bat`. It installs the required packages and starts the app. You can also do it yourself:
 
 ```
 py -m pip install -r requirements.txt
 py token_link.py
 ```
 
-Je hebt Windows 10 of 11 (64-bit) nodig. Een aparte videokaart helpt, maar hoeft niet.
+You need Windows 10 or 11 (64-bit). A separate graphics card helps, but is not required.
 
-## Gebruiken
+## Use
 
-1. Zet Roblox op volledig scherm op je hoofdscherm.
-2. Start de app. Hij meet eerst een paar seconden hoe snel je pc is en stelt zich daarop in.
-3. Klik op het grote muntje **Start**.
+1. Put Roblox in full screen on your main display.
+2. Start the app. It first takes a few seconds to measure how fast your PC is and adjusts itself to that.
+3. Click the big **Start** coin.
 
-| Knop | Wat het doet |
-| --- | --- |
-| Muntjes | Kiezen wat een vakje krijgt |
-| Strengheid | Naar links vindt meer, naar rechts geeft minder foute vakjes |
-| F7 | Vakjes stilzetten, zodat andere programma's ze ook kunnen vastleggen |
-| F8 | Foto van het spel met de vakjes erop, in de map `schermfotos` |
-| F9 | Opnemen, hoogstens 3 minuten, in de map `opnames` (ongeveer 350 MB per minuut) |
+Click the small coins to choose what gets a box. Drag **Strictness** to the left to find more, or to the right for fewer wrong boxes.
 
-Met Windows + Shift + S komen de vakjes vanzelf op je schermafdruk.
+The boxes also show up on screenshots you take with Windows + Shift + S.
 
-## Wat hij herkent
+## What it recognises
 
-- Tokens: Token Link en Baby Love.
-- Drops: Star Jelly, Glue, Gumdrops, Diamond Egg, Slot Swapper, Enzymes, Oil, Glitter, Red Extract, Blue Extract en Stinger.
-- Ook ongeveer veertig andere drops, zoals Treat, Royal Jelly en Ticket.
+- Tokens: Token Link and Baby Love.
+- Drops: Star Treat, Star Jelly, Glue, Gumdrops, Diamond Egg, Slot Swapper, Enzymes, Oil, Glitter, Red Extract, Blue Extract and Stinger.
+- About forty other drops, such as Treat, Royal Jelly and Ticket.
 
-Star Treat kent hij nog niet. Die krijgt het label "Onbekende drop".
+The app makes mistakes. Haste looks like Token Link when seen at an angle, and most rare drops were learned from drawn coins and have hardly been tested on real ones.
 
-De app maakt soms fouten. Haste lijkt op Token Link als je hem schuin ziet, en de meeste zeldzame drops zijn vooral geleerd met nagetekende muntjes en nauwelijks in het echt getest.
+## Read more
 
-## Meer weten
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how recognition and tracking work.
 
-[docs/ONTWIKKELING.md](docs/ONTWIKKELING.md) legt uit hoe de herkenning en het volgen werken.
+## License
 
-## Rechten
+The code is available under the [MIT License](LICENSE). The Fredoka font is covered by the SIL Open Font License, see [Fredoka-LICENSE.txt](Fredoka-LICENSE.txt).
 
-Dit is een project van een speler en hoort niet bij Roblox of de maker van Bee Swarm Simulator. Het lettertype Fredoka valt onder de SIL Open Font License, zie [Fredoka-LICENSE.txt](Fredoka-LICENSE.txt).
+This is a player's project. It is not affiliated with Roblox or the maker of Bee Swarm Simulator.

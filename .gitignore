@@ -1,12 +1,16 @@
-# Gemaakt door de app; hier kan je spelersnaam of bureaublad op staan
+# Made by the app
+settings.json
+benchmark.txt
+log.txt
+
+# Personal files of the author's own version; these can show a player name or desktop
 opnames/
 debug/
 schermfotos/
 instellingen.json
 meting.txt
-logboek.txt
 
-# Trainingsgegevens
+# Training data
 voorbeelden/
 testbeelden/
 labels.json
@@ -14,10 +18,10 @@ uitsnedes*.zip
 drops_training*.zip
 *.pt
 
-# Pakketten horen bij Releases
-Token_Link_Finder.zip
+# Packages belong in Releases
+Token_Link_Finder*.zip
 
-# Python en systeem
+# Python and system
 __pycache__/
 *.pyc
 .venv/

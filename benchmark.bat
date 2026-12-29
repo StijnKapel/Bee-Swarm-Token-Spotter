@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-py meet.py
+py benchmark.py
 pause

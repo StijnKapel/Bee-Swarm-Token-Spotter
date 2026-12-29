@@ -1,4 +1,4 @@
-"""Het uiterlijk: het bedieningsvenster en de vakjes over het spel. Alleen tekenen, geen herkenning."""
+"""The looks: the control window and the boxes over the game. Only drawing, no recognition."""
 import ctypes
 import math
 import time
@@ -8,26 +8,24 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
-from soorten import KINDS, LEARNED, label
+from kinds import KINDS, label
 
-DEEP = "#0d333b"        # venster
-POOL = "#134550"        # vlakken
+DEEP = "#0d333b"        # window
+POOL = "#134550"        # panels
 POOL_UP = "#1c5a67"
-EDGE = "#4b9aa3"        # rand van het muntje
-AQUA = "#8ff0f2"        # voorkant van het muntje
-FOAM = "#effcfa"        # tekst
-MIST = "#93c1c4"        # bijschrift
-INK = "#0b2a31"         # tekening op een muntje
+EDGE = "#4b9aa3"        # edge of the coin
+AQUA = "#8ff0f2"        # face of the coin
+FOAM = "#effcfa"        # text
+MIST = "#93c1c4"        # caption
+INK = "#0b2a31"         # drawing on a coin
 HONEY = "#ffc53d"
 HONEY_EDGE = "#c98a12"
-CORAL = "#ff6b4a"
-CORAL_EDGE = "#b83f24"
-WIDTH, HEIGHT = 728, 500
-LEFT = 224              # breedte van de linkerkant
+WIDTH, HEIGHT = 728, 452
+LEFT = 224              # width of the left side
 HERE = Path(__file__).parent
 
 
-# --- tekenen: alles op viervoudige grootte en dan verkleind, zodat randen glad zijn
+# --- drawing: everything at four times the size and then reduced, for smooth edges
 def shape(width, height, draw):
     big = Image.new("RGBA", (int(width) * 4, int(height) * 4), (0, 0, 0, 0))
     draw(ImageDraw.Draw(big))
@@ -46,7 +44,7 @@ def font(size, bold):
 
 @lru_cache(maxsize=600)
 def words(text, size, color, bold=False):
-    """Tekst als plaatje, in het eigen lettertype (hoeft dan niet in Windows te staan)."""
+    """Text as an image, in our own font (which then does not have to be installed in Windows)."""
     f, lines = font(size, bold), text.split("\n")
     step = round(size * 1.3)
     width = max(math.ceil(f.getlength(line)) for line in lines) + 2
@@ -64,7 +62,7 @@ def star(cx, cy, r, points=5, inner=0.45, turn=-90):
 
 
 def glyph(d, key, s, ink):
-    """Eigen tekeningetje per soort, in een vlak van s bij s."""
+    """Our own little drawing per kind, in an area of s by s."""
     def box(x0, y0, x1, y1):
         return x0 * s, y0 * s, x1 * s, y1 * s
 
@@ -144,17 +142,17 @@ def glyph(d, key, s, ink):
     elif key == "stinger":
         poly((.3, .2), (.52, .24), (.8, .8), (.24, .46))
         line((.3, .46), (.52, .25), width=.05, color=AQUA)
-    elif key == "andere":
+    elif key == "other":
         d.arc(box(.34, .2, .66, .52), 170, 430, fill=ink, width=max(int(.1 * s), 1))
         line((.56, .49), (.5, .54), (.5, .61), width=.1)
         d.ellipse(box(.435, .7, .565, .83), fill=ink)
-    elif key == "gewoon":
+    elif key == "common":
         for x, y in ((.36, .38), (.64, .38), (.5, .63)):
             d.ellipse(box(x - .13, y - .13, x + .13, y + .13), fill=ink)
 
 
 def coin(size, key=None, face=AQUA, edge=EDGE, ink=INK, thick=.07):
-    """Muntje van opzij belicht, met een dikke onderrand zoals in het spel."""
+    """Coin lit from the side, with a thick bottom edge like in the game."""
     def draw(d):
         s = int(size) * 4
         t = s * thick
@@ -167,24 +165,12 @@ def coin(size, key=None, face=AQUA, edge=EDGE, ink=INK, thick=.07):
     return shape(size, size, draw)
 
 
-def empty(size, key):
-    """Plek van een muntje dat de app nog niet kent."""
-    def draw(d):
-        s = int(size) * 4
-        for a in range(0, 360, 24):
-            d.arc((s * .04, s * .02, s * .96, s * .94), a, a + 13, fill=EDGE, width=int(s * .035))
-        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        glyph(ImageDraw.Draw(layer), key, int(s * .93), EDGE)
-        layer.putalpha(layer.getchannel("A").point(lambda a: int(a * .75)))
-        d._image.alpha_composite(layer, (int(s * .035), 0))
-    return shape(size, size, draw)
-
 
 class Panel:
-    def __init__(self, root, score, wanted, on_start, on_record, on_save, on_view, on_score, on_kinds):
+    def __init__(self, root, score, wanted, on_start, on_score, on_kinds):
         self.root, self.score, self.wanted = root, score, set(wanted)
         self.on_start, self.on_score, self.on_kinds = on_start, on_score, on_kinds
-        self.running, self.recording, self.checking, self.over, self.last = False, False, False, None, None
+        self.running, self.checking, self.over, self.last = False, False, None, None
         self.seen, self.spin, self.note_until = {}, None, 0.0
         self.scale = max(min(root.winfo_fpixels("1i") / 96, (root.winfo_screenheight() - 90) / HEIGHT), .75)
         self.images, self.cells = {}, {}
@@ -195,8 +181,7 @@ class Panel:
         root.iconphoto(True, self.icon)
         self.c = c = tk.Canvas(root, width=z(WIDTH), height=z(HEIGHT), bg=DEEP, highlightthickness=0)
         c.pack()
-        self.in_view, self.saved = False, 0
-        self.build_left(on_record, on_save, on_view)
+        self.build_left()
         self.build_tray()
         self.move_knob()
         self.paint()
@@ -204,70 +189,53 @@ class Panel:
         for key, action in (("<space>", on_start), ("<Return>", on_start)):
             root.bind(key, lambda _, act=action: act())
 
-    # --- links: het grote muntje, de schuif en de kleine knoppen
-    def build_left(self, on_record, on_save, on_view):
+    # --- left: the big coin and the slider
+    def build_left(self):
         c, z, mid = self.c, self.z, 20 + LEFT / 2 - 10
-        self.mid, self.big = mid, 148
-        self.main = c.create_image(z(mid), z(98), tags="main")
-        self.state = self.text(mid, 194, "", 17, FOAM, True, "center")
+        self.big = 164
+        self.main = c.create_image(z(mid), z(106), tags="main")
+        self.state = self.text(mid, 214, "", 17, FOAM, True, "center")
         self.button("main", self.on_start)
 
-        self.text(20, 224, "Strengheid", 14, FOAM, True)
-        self.value = self.text(LEFT, 224, "", 14, HONEY, True, "ne")
-        self.track = (29, LEFT - 9, 261)
+        self.text(20, 254, "Strictness", 14, FOAM, True)
+        self.value = self.text(LEFT, 254, "", 14, HONEY, True, "ne")
+        self.track = (29, LEFT - 9, 293)
         x0, x1, y = self.track
         self.picture("groove", pill(z(x1 - x0 + 8), z(6), z(3), POOL_UP))
         c.create_image(z(x0 - 4), z(y), image=self.images["groove"], anchor="w", tags="slide")
         self.fill = c.create_image(z(x0 - 4), z(y), anchor="w", tags="slide")
         self.picture("knob", coin(z(22), None, FOAM, MIST, thick=.1))
         self.knob = c.create_image(0, z(y), image=self.images["knob"], tags="slide")
-        self.text(20, 276, "vindt meer", 12, MIST)
-        self.text(LEFT, 276, "minder fouten", 12, MIST, anchor="ne")
+        self.text(20, 308, "finds more", 12, MIST)
+        self.text(LEFT, 308, "fewer mistakes", 12, MIST, anchor="ne")
         c.create_rectangle(z(12), z(y - 16), z(LEFT + 8), z(y + 16), outline="", fill="", tags="slide")
         for event in ("<Button-1>", "<B1-Motion>"):
             c.tag_bind("slide", event, self.drag)
         self.hand("slide")
 
-        wide = LEFT - 20
-        for name, color in (("small", POOL), ("small_up", POOL_UP), ("rec", CORAL), ("rec_up", "#ff8468"),
-                            ("view", "#2c7f8c"), ("view_up", "#3893a1")):
-            self.picture(name, pill(z(wide), z(36), z(18), color))
-        self.record = c.create_image(z(20), z(304), image=self.images["small"], anchor="nw", tags="record")
-        self.record_text = self.text(38, 322, "Opnemen", 14, FOAM, True, "w", "record")
-        self.record_key = self.text(LEFT - 18, 322, "F9", 13, MIST, anchor="e", tags="record")
-        self.save = c.create_image(z(20), z(346), image=self.images["small"], anchor="nw", tags="save")
-        self.save_text = self.text(38, 364, "Foto met vakjes", 14, FOAM, True, "w", "save")
-        self.text(LEFT - 18, 364, "F8", 13, MIST, anchor="e", tags="save")
-        self.button("record", on_record)
-        self.button("save", on_save)
-        self.view = c.create_image(z(20), z(388), image=self.images["small"], anchor="nw", tags="view")
-        self.view_text = self.text(38, 406, "Stilzetten", 14, FOAM, True, "w", "view")
-        self.text(LEFT - 18, 406, "F7", 13, MIST, anchor="e", tags="view")
-        self.button("view", on_view)
-        self.facts = self.text(20, 434, "", 12, MIST)
+        self.facts = self.text(20, 366, "", 12, MIST)
 
-    # --- rechts: het blad met muntjes; klik = wel of geen vakje
+    # --- right: the tray of coins; click = box or no box
     def build_tray(self):
         c, z = self.c, self.z
         x0 = LEFT + 24
         self.picture("tray", pill(z(WIDTH - x0 - 16), z(HEIGHT - 32), z(22), POOL))
         c.create_image(z(x0), z(16), image=self.images["tray"], anchor="nw")
-        self.text(x0 + 20, 30, "Hier komt een vakje om", 16, FOAM, True)
-        self.text(x0 + 20, 53, "Klik op een muntje om het aan of uit te zetten.", 12, MIST)
+        self.text(x0 + 20, 30, "Draw a box around", 16, FOAM, True)
+        self.text(x0 + 20, 53, "Click a coin to switch it on or off.", 12, MIST)
         step, left = 72, x0 + 12 + 36
         count = {}
         for key, (name, group, _) in KINDS.items():
             n = count[group] = count.get(group, -1) + 1
             if group == "drop":
                 row, x = 1 + n // 6, left + n % 6 * step
-            else:                                                # bovenste rij: vier muntjes met ruimte ertussen
-                row, x = 0, x0 + 12 + (n + (0 if group == "bij" else 2) + .5) * 108
+            else:                                                # top row: four coins with space between them
+                row, x = 0, x0 + 12 + (n + (0 if group == "bee" else 2) + .5) * 108
             y = 110 + row * 94 + (26 if row else 0)
             self.make_cell(key, name, x, y)
         y = 178
         c.create_line(z(x0 + 20), z(y), z(WIDTH - 36), z(y), fill=POOL_UP, width=z(2))
-        self.note = self.text(x0 + 20, 416, "", 12, MIST)
-        self.default_note()
+        self.note = self.text(x0 + 20, 406, "", 12, MIST)
 
     def make_cell(self, key, name, x, y):
         c, z, tag = self.c, self.z, f"kind_{key}"
@@ -286,25 +254,17 @@ class Panel:
                 top += m.height - z(3)
             self.picture(f"{key}_name_{state}", both)
         size = z(46)
-        if key in LEARNED:
-            dim = coin(size, key, "#2c7480", "#235d67", "#12414b")
-            self.picture(f"{key}_on", coin(size, key, HONEY if key == "token_link" else AQUA,
-                                           HONEY_EDGE if key == "token_link" else EDGE))
-            self.picture(f"{key}_off", dim)
-        else:
-            self.picture(f"{key}_on", empty(size, key))
-            self.picture(f"{key}_off", empty(size, key))
+        self.picture(f"{key}_on", coin(size, key, HONEY if key == "token_link" else AQUA,
+                                       HONEY_EDGE if key == "token_link" else EDGE))
+        self.picture(f"{key}_off", coin(size, key, "#2c7480", "#235d67", "#12414b"))
         self.picture(f"{key}_ring", shape(z(58), z(58), lambda d: d.ellipse(
             (4, 4, z(58) * 4 - 5, z(58) * 4 - 5), outline=color, width=z(3) * 4)))
         self.button(tag, lambda: self.flip(key))
 
     def flip(self, key):
-        if key not in LEARNED:
-            self.say(f"{KINDS[key][0]} ken ik nog niet van plaatje. Zo'n drop krijgt nu\nhet label Onbekende drop.", 6)
-            return
         self.wanted ^= {key}
         name = KINDS[key][0]
-        self.say(f"{name}: {'wel' if key in self.wanted else 'geen'} vakje.", 3)
+        self.say(f"{name}: {'box on' if key in self.wanted else 'box off'}.", 3)
         self.on_kinds(set(self.wanted))
         self.paint()
 
@@ -312,16 +272,7 @@ class Panel:
         self.set_text(self.note, text)
         self.note_until = time.perf_counter() + seconds
 
-    def default_note(self):
-        missing = [k for k in KINDS if k not in LEARNED]
-        text = "" if not missing else (
-            f"De {len(missing)} gestippelde ken ik nog niet van plaatje. Ze krijgen nu\n"
-            "het label Onbekende drop." if len(missing) > 1 else
-            f"{KINDS[missing[0]][0]} ken ik nog niet van plaatje; die heet nu Onbekende drop.")
-        self.set_text(self.note, text)
-        self.note_until = 0.0
-
-    # --- hulpjes
+    # --- helpers
     def z(self, v):
         return int(round(v * self.scale))
 
@@ -357,7 +308,7 @@ class Panel:
         self.paint()
 
     def dark_title(self):
-        """Titelbalk van Windows in de kleur van het venster."""
+        """Windows title bar in the colour of the window."""
         try:
             self.root.update_idletasks()
             handle = ctypes.windll.user32.GetParent(self.root.winfo_id())
@@ -366,7 +317,7 @@ class Panel:
         except Exception:
             pass
 
-    # --- schuif
+    # --- slider
     def drag(self, event):
         x0, x1, _ = self.track
         part = min(max((event.x / self.scale - x0) / (x1 - x0), 0), 1)
@@ -380,14 +331,14 @@ class Panel:
         self.c.coords(self.knob, self.z(x), self.z(y))
         self.picture("fill", pill(max(self.z(x - x0 + 4), 6), self.z(6), self.z(3), HONEY))
         self.c.itemconfig(self.fill, image=self.images["fill"])
-        self.set_text(self.value, f"{self.score:.2f}".replace(".", ","))
+        self.set_text(self.value, f"{self.score:.2f}")
 
-    # --- het grote muntje
+    # --- the big coin
     def big_coin(self):
-        """Startknop; tijdens het zoeken staat er hoeveel er nu in beeld is."""
+        """Start button; while searching it shows how many are in view."""
         size, up = self.z(self.big), self.over == "main"
         if self.checking:
-            face, edge, text, ink = "#2c7480", "#235d67", "Even\nmeten", FOAM
+            face, edge, text, ink = "#2c7480", "#235d67", "One\nmoment", FOAM
         elif self.running:
             face, edge = ("#b4f7f8" if up else AQUA), EDGE
             text, ink = "Stop" if up else str(sum(self.seen.values())), INK
@@ -407,7 +358,7 @@ class Panel:
                 top += p.height
             self.images["big_key"], self.images["big_image"] = key, image
         image = self.images["big_image"]
-        if self.spin is not None:                                # omdraaien, zoals de muntjes in het spel
+        if self.spin is not None:                                # flip over, like the coins in the game
             part = min((time.perf_counter() - self.spin) / .32, 1.0)
             if part >= 1:
                 self.spin = None
@@ -417,16 +368,12 @@ class Panel:
         self.images["main"] = ImageTk.PhotoImage(image, master=self.root)
         self.c.itemconfig(self.main, image=self.images["main"])
 
-    # --- stand van zaken
+    # --- status
     def paint(self):
-        c, up = self.c, lambda tag: "_up" if self.over == tag else ""
+        c = self.c
         self.big_coin()
-        c.itemconfig(self.record, image=self.images[("rec" if self.recording else "small") + up("record")])
-        c.itemconfig(self.save, image=self.images["small" + up("save")])
-        c.itemconfig(self.view, image=self.images[("view" if self.in_view else "small") + up("view")])
-        self.set_text(self.record_key, "F9", FOAM if self.recording else MIST)
         for key, cell in self.cells.items():
-            on = key in self.wanted and key in LEARNED
+            on = key in self.wanted
             n = self.seen.get(key, 0) if self.running else 0
             c.itemconfig(cell["coin"], image=self.images[f"{key}_{'on' if on else 'off'}"])
             c.itemconfig(cell["text"], image=self.images[f"{key}_name_{'on' if on else 'off'}"])
@@ -443,37 +390,26 @@ class Panel:
             else:
                 c.itemconfig(cell["badge"], image="")
 
-    def update(self, running, seconds, seen, saved, facts, checking="", in_view=False):
-        """seen: per soort hoeveel er nu in beeld zijn; seconds: hoe lang de opname loopt, of None."""
+    def update(self, running, seen, facts, checking=""):
+        """seen: how many of each kind are in view right now; checking: what the system check is measuring."""
         if self.note_until and time.perf_counter() > self.note_until:
-            self.default_note()
-        now = (running, seconds, tuple(sorted(seen.items())), saved, facts, checking, in_view)
+            self.set_text(self.note, "")
+            self.note_until = 0.0
+        now = (running, tuple(sorted(seen.items())), facts, checking)
         if now == self.last:
             return
         if self.last and running != self.last[0]:
             self.spin = time.perf_counter()
         self.last = now
-        self.running, self.recording, self.checking, self.seen = running, seconds is not None, bool(checking), seen
-        if saved > self.saved:
-            self.say("Foto bewaard in de map schermfotos, naast de app.", 5)
-        self.saved = saved
-        if in_view != self.in_view:
-            self.in_view = in_view
-            self.say("Alles staat stil. Maak nu je screenshot of deel je scherm.\nDruk op F7 om verder te gaan."
-                     if in_view else "De app zoekt weer verder.", 3600 if in_view else 2)
+        self.running, self.checking, self.seen = running, bool(checking), seen
         total = sum(seen.values())
-        self.set_text(self.state, f"Meet {checking}" if checking and len(checking) < 16 else "Meet je systeem"
-                      if checking else "Stilgezet" if in_view else ("muntje in beeld" if total == 1 else "muntjes in beeld") if running
-                      else "Klaar om te zoeken")
-        self.set_text(self.record_text, "Opnemen" if seconds is None
-                      else f"Stop opname  {seconds // 60}:{seconds % 60:02d}")
-        self.set_text(self.save_text, "Foto met vakjes" if not saved else f"Foto bewaard ({saved})")
-        self.set_text(self.view_text, "Weer verder" if in_view else "Stilzetten")
+        self.set_text(self.state, "Checking your system" if checking else "Ready to search" if not running
+                      else "coin in view" if total == 1 else "coins in view")
         self.set_text(self.facts, facts)
         self.paint()
 
 
-# --- de vakjes over het spel
+# --- the boxes over the game
 LABELS = {}
 
 
@@ -488,20 +424,20 @@ def tag_image(canvas, name, color):
 
 
 def draw_boxes(canvas, boxes):
-    """boxes: (nummer, x, y, breedte, hoogte, soort). Donker randje, zodat ze op elke bloem opvallen."""
+    """boxes: (number, x, y, width, height, kind). Dark edge, so they stand out on every flower."""
     canvas.delete("all")
     order = sorted(boxes, key=lambda b: b[2])
-    for _, x, y, w, h, key in order:                             # eerst alle vakjes, dan pas de labels eroverheen
+    for _, x, y, w, h, key in order:                             # all boxes first, then the labels on top
         x0, y0, x1, y1 = int(x - w / 2), int(y - h / 2), int(x + w / 2), int(y + h / 2)
         canvas.create_rectangle(x0, y0, x1, y1, outline=INK, width=7)
         canvas.create_rectangle(x0, y0, x1, y1, outline=label(key)[1], width=3)
-    taken = []                                                   # waar al een label staat
+    taken = []                                                   # where a label already is
     for _, x, y, w, h, key in order:
         name, color, _ = label(key)
         x0, y0, x1, y1 = int(x - w / 2), int(y - h / 2), int(x + w / 2), int(y + h / 2)
         image = tag_image(canvas, name, color)
         wide, high = image.width(), image.height()
-        # boven het vakje, en anders eronder, ernaast of hoger, zodat labels nooit over elkaar staan
+        # above the box, otherwise below, beside or higher, so labels never overlap
         places = [(x0 - 3, y0 - high - 2), (x0 - 3, y1 + 4), (x1 + 5, y0), (x0 - wide - 5, y0),
                   (x0 - 3, y0 - 2 * high - 4), (x0 - 3, y1 + high + 6)]
         free = [(a, b) for a, b in places if b >= 0 and not any(

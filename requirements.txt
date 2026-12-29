@@ -1,4 +1,4 @@
-# De kant-en-klare zip gebruikt Python 3.12 met dezelfde pakketten
+# The ready-made zip uses Python 3.12 with the same packages
 opencv-python
 numpy
 mss

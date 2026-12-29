@@ -1,13 +1,13 @@
-"""Wat de app kan herkennen: naam, groep en kleur van het vakje. De sleutels horen bij drops.json."""
+"""What the app can recognise: name, group and box colour. The keys match drops.json."""
 import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
 HONEY, PINK, CORAL, AQUA, LILAC = "#ffc53d", "#ff9ad5", "#ff6b4a", "#8ff0f2", "#cdb4ff"
 
-KINDS = {                               # sleutel: (naam, groep, kleur)
-    "token_link": ("Token Link", "bij", HONEY),
-    "baby_love": ("Baby Love", "bij", PINK),
+KINDS = {                               # key: (name, group, colour)
+    "token_link": ("Token Link", "bee", HONEY),
+    "baby_love": ("Baby Love", "bee", PINK),
     "star_treat": ("Star Treat", "drop", CORAL),
     "star_jelly": ("Star Jelly", "drop", CORAL),
     "glue": ("Glue", "drop", CORAL),
@@ -20,13 +20,13 @@ KINDS = {                               # sleutel: (naam, groep, kleur)
     "red_extract": ("Red Extract", "drop", CORAL),
     "blue_extract": ("Blue Extract", "drop", CORAL),
     "stinger": ("Stinger", "drop", CORAL),
-    "andere": ("Andere drops", "rest", LILAC),
-    "gewoon": ("Gewone drops", "rest", AQUA),
+    "other": ("Other drops", "rest", LILAC),
+    "common": ("Common drops", "rest", AQUA),
 }
-COMMON = {"treat": "Treat", "aardbei": "Strawberry", "bosbes": "Blueberry", "zonnebloempit": "Sunflower Seed",
-          "sneeuwvlok": "Snowflake", "pineapple": "Pineapple"}
-OTHER = {                               # horen bij de knop "Andere drops", maar krijgen hun eigen naam
-    "andere": "Onbekende drop", "ant_pass": "Ant Pass", "basic_egg": "Basic Egg", "bitterberry": "Bitterberry",
+COMMON = {"treat": "Treat", "strawberry": "Strawberry", "blueberry": "Blueberry", "sunflower_seed": "Sunflower Seed",
+          "snowflake": "Snowflake", "pineapple": "Pineapple"}
+OTHER = {                               # belong to the "Other drops" button, but keep their own name
+    "other": "Unknown drop", "ant_pass": "Ant Pass", "basic_egg": "Basic Egg", "bitterberry": "Bitterberry",
     "black_balloon": "Black Balloon", "box_o_frogs": "Box-O-Frogs", "cloud_vial": "Cloud Vial", "coconut": "Coconut",
     "field_dice": "Field Dice", "gingerbread_bear": "Gingerbread Bear", "hard_wax": "Hard Wax",
     "honeysuckle": "Honeysuckle", "jelly_beans": "Jelly Beans", "loaded_dice": "Loaded Dice",
@@ -37,28 +37,28 @@ OTHER = {                               # horen bij de knop "Andere drops", maar
     "smooth_dice": "Smooth Dice", "soft_wax": "Soft Wax", "super_smoothie": "Super Smoothie",
     "swirled_wax": "Swirled Wax", "ticket": "Ticket", "tropical_drink": "Tropical Drink", "whirligig": "Whirligig",
     "white_balloon": "White Balloon"}
-CLASSES = json.loads((HERE / "drops.json").read_text())["namen"]        # volgorde van het drop-model
-LEARNED = {"token_link", "gewoon", *CLASSES} - {"niets"}
-FILE = HERE / "instellingen.json"
+CLASSES = json.loads((HERE / "drops.json").read_text())["names"]        # order used by the drop model
+LEARNED = {"token_link", "common", *CLASSES} - {"nothing"}
+FILE = HERE / "settings.json"
 
 
 def label(key):
-    """(naam op het vakje, kleur, sleutel van de knop in het venster)"""
+    """(name on the box, colour, key of the button in the window)"""
     if key in COMMON:
-        return COMMON[key], AQUA, "gewoon"
+        return COMMON[key], AQUA, "common"
     if key in OTHER:
-        return OTHER[key], LILAC, "andere"
+        return OTHER[key], LILAC, "other"
     name, _, color = KINDS[key]
     return name, color, key
 
 
 def load():
-    """Wat er aan staat en de strengheid, zoals de vorige keer."""
-    wanted, score = {k for k in KINDS if k != "gewoon"}, 0.5
+    """What is switched on and the strictness, as it was last time."""
+    wanted, score = {k for k in KINDS if k != "common"}, 0.5
     try:
         saved = json.loads(FILE.read_text())
-        wanted = {k for k in KINDS if k not in saved["uit"]}
-        score = min(max(float(saved["strengheid"]), 0.05), 0.99)
+        wanted = {k for k in KINDS if k not in saved["off"]}
+        score = min(max(float(saved["strictness"]), 0.05), 0.99)
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return wanted, score
@@ -66,6 +66,6 @@ def load():
 
 def save(wanted, score):
     try:
-        FILE.write_text(json.dumps({"uit": [k for k in KINDS if k not in wanted], "strengheid": score}))
+        FILE.write_text(json.dumps({"off": [k for k in KINDS if k not in wanted], "strictness": score}))
     except OSError:
         pass
