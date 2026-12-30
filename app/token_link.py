@@ -62,10 +62,10 @@ MIN_FIRST = 0.10     # the first model may choose broadly, the check filters
 MIN_DROP = 0.25      # the same, for the light blue coins
 LOB_EXTRA = 0.10     # lobs have to beat the strictness by this much: balloons and seeds look a bit like them
 HERE = Path(__file__).parent
-MODEL = np.fromfile(HERE / "token_model.onnx", np.uint8)
-CHECK = np.fromfile(HERE / "check_model.onnx", np.uint8)
-DROPS = np.fromfile(HERE / "drop_model.onnx", np.uint8)
-LOBS = np.fromfile(HERE / "lob_model.onnx", np.uint8)
+MODEL = np.fromfile(HERE / "models" / "token_model.onnx", np.uint8)
+CHECK = np.fromfile(HERE / "models" / "check_model.onnx", np.uint8)
+DROPS = np.fromfile(HERE / "models" / "drop_model.onnx", np.uint8)
+LOBS = np.fromfile(HERE / "models" / "lob_model.onnx", np.uint8)
 LOCAL = threading.local()
 
 

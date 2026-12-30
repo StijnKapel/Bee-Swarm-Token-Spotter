@@ -14,7 +14,7 @@ from hive import amount
 
 HERE = Path(__file__).parent
 FILE = HERE / "honey.json"
-LOOKS = json.loads((HERE / "honey_looks.json").read_text())
+LOOKS = json.loads((HERE / "data" / "honey_looks.json").read_text())
 WORD = np.frombuffer(base64.b64decode(LOOKS["word"]), np.uint8).reshape(LOOKS["word_size"])     # "Honey", 3 times too big
 DIGITS = np.stack([np.frombuffer(base64.b64decode(d), np.uint8) for d in LOOKS["digits"]]).astype(np.float32)
 SCALES = (1, 1.25, 1.5, .8, 2, 1.12, 1.75, .9, 2.5, .7, 3)       # Roblox makes the bar larger with display scaling

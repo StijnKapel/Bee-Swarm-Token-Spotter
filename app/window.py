@@ -39,7 +39,7 @@ def pill(width, height, radius, color):
 
 @lru_cache(maxsize=64)
 def font(size, bold):
-    return ImageFont.truetype(str(HERE / f"Fredoka-{600 if bold else 500}.ttf"), size)
+    return ImageFont.truetype(str(HERE / "fonts" / f"Fredoka-{600 if bold else 500}.ttf"), size)
 
 
 @lru_cache(maxsize=2000)

@@ -1,12 +1,13 @@
 """Measures where the time of a search goes on this PC. The result is written to benchmark.txt."""
-import os, platform, subprocess, time
+import os, platform, subprocess, sys, time
 from pathlib import Path
 
 import cv2, mss, numpy as np
 import onnxruntime as ort
-import token_link as app
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent / "app"))
+import token_link as app
 lines = []
 
 

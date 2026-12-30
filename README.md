@@ -20,7 +20,7 @@ To remove the app, delete the exe and the folder `%LOCALAPPDATA%\Bee Swarm Token
 
 ```
 py -m pip install -r requirements.txt
-py token_link.py
+py app\token_link.py
 ```
 
 You need Windows 10 or 11 (64-bit). A separate graphics card helps, but is not required.
@@ -80,6 +80,6 @@ The app makes mistakes. A white seed or a gumdrop sometimes gets a lob box. Hast
 
 ## License
 
-The code is available under the [MIT License](LICENSE). The Fredoka font is covered by the SIL Open Font License, see [Fredoka-LICENSE.txt](Fredoka-LICENSE.txt).
+The code is available under the [MIT License](LICENSE). The Fredoka font is covered by the SIL Open Font License, see [Fredoka-LICENSE.txt](app/fonts/Fredoka-LICENSE.txt).
 
 This is a player's project. It is not affiliated with Roblox or the maker of Bee Swarm Simulator.

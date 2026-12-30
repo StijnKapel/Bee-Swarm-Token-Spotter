@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 HERE = Path(__file__).parent
-DATA = json.loads((HERE / "combos.json").read_text(encoding="utf-8"))
+DATA = json.loads((HERE / "data" / "combos.json").read_text(encoding="utf-8"))
 BEES = DATA["bees"]                                             # bee: rarity
 COMBOS = DATA["combos"]                                         # name, effect, cells: [column, row, bee, gifted]
 COLUMNS, ROWS = 5, 10
@@ -259,7 +259,7 @@ class Eyes:
     SCALES, STEPS = (0.93, 1.0, 1.07), [i * 0.03 for i in range(-4, 5)]
 
     def __init__(self, learned=()):
-        known = json.loads((HERE / "bee_looks.json").read_text()) + [list(x) for x in learned]
+        known = json.loads((HERE / "data" / "bee_looks.json").read_text()) + [list(x) for x in learned]
         self.names = [n for n, _ in known]
         raw = np.stack([np.frombuffer(base64.b64decode(v), np.uint8) for _, v in known])
         self.looks, self.grounds = self.prepare(raw)

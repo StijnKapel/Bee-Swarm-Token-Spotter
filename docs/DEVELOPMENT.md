@@ -2,20 +2,31 @@
 
 ## Files
 
+| Folder | Contents |
+| --- | --- |
+| `app/` | The code of the app |
+| `app/models/` | The four AI models |
+| `app/data/` | Combos, kinds of drops, and small pictures to recognise bees and digits |
+| `app/fonts/` | The Fredoka font |
+| `tools/` | `benchmark.bat` measures the speed of each part and writes `benchmark.txt` |
+| `docs/` | This page and the pictures in the README |
+
+The code in `app/`:
+
 | File | Contents |
 | --- | --- |
-| `token_link.py` | The app: screen capture, models and search loop |
+| `token_link.py` | The app: screen capture, models and search loop. Start here |
 | `tracking.py` | Keeps boxes on moving tokens. Uses nothing from Windows, so it can be tested on its own |
 | `window.py` | Looks of the window and the boxes |
-| `hive.py`, `combos.json` | The hive combo optimizer: which combos fit, which swaps, what they cost |
+| `kinds.py` | Names and colours of everything that gets a box |
+| `system_check.py` | System check at startup |
+| `hive.py` | The hive combo optimizer: which combos fit, which swaps, what they cost, and reading a hive from a screenshot |
 | `hive_page.py` | The Hive page of the window |
 | `hive_steps.py` | Shows the swap steps on the hive in the game and sees when one is done |
-| `bee_looks.json` | Small pictures of bees in a hive, to recognise them on a screenshot |
-| `honey.py`, `honey_looks.json` | The honey counter: reads the honey bar and works out honey per hour |
+| `honey.py` | The honey counter: reads the honey bar and works out honey per hour |
 | `honey_page.py` | The Honey page of the window |
-| `kinds.py`, `drops.json` | Names, colours and the order of the kinds in the drop model |
-| `system_check.py` | System check at startup |
-| `benchmark.py`, `benchmark.bat` | Measures the speed of each part and writes `benchmark.txt` |
+
+The app saves `settings.json`, `hive.json` and `honey.json` in `app/`. They are personal and not part of the repository.
 
 ## Recognition
 

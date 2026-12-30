@@ -38,7 +38,7 @@ OTHER = {                               # belong to the "Other drops" button, bu
     "smooth_dice": "Smooth Dice", "soft_wax": "Soft Wax", "super_smoothie": "Super Smoothie",
     "swirled_wax": "Swirled Wax", "ticket": "Ticket", "tropical_drink": "Tropical Drink", "whirligig": "Whirligig",
     "white_balloon": "White Balloon"}
-CLASSES = json.loads((HERE / "drops.json").read_text())["names"]        # order used by the drop model
+CLASSES = json.loads((HERE / "data" / "drops.json").read_text())["names"]        # order used by the drop model
 LEARNED = {"token_link", "lob", "common", *CLASSES} - {"nothing"}
 FILE = HERE / "settings.json"
 
